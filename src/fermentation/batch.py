@@ -12,8 +12,10 @@ passed in as fixed arguments alongside the state vector.
 """
 
 import numpy as np
+from scipy.integrate import solve_ivp
 
 from .kinetics import mu, arrhenius_factor
+from .params import params as default_params, toggles as default_toggles, conditions as default_conditions
 
 
 def batch_odes(t, y, p, tog, T, pH):
@@ -65,3 +67,51 @@ def batch_odes(t, y, p, tog, T, pH):
     dPdt = p["alpha"] * growth_rate * X + beta_term
 
     return [dXdt, dSdt, dPdt]
+
+
+def run_batch(y0, t_span, p=None, tog=None, T=None, pH=None, t_eval=None,
+              method="RK45"):
+    """
+    Integrate the batch-mode ODE system with scipy.integrate.solve_ivp.
+
+    Parameters
+    ----------
+    y0 : list [X0, S0, P0], initial conditions (g/L each)
+    t_span : tuple (t0, tf), start/end time (h)
+    p : dict, params.py's `params` dict (defaults to the module's own
+        values if not given -- lets you override for sensitivity runs
+        or later fitting without editing params.py)
+    tog : dict, params.py's `toggles` dict (same default pattern)
+    T : float, temperature (K) -- defaults to conditions["T"]
+    pH : float -- defaults to conditions["pH"]
+    t_eval : array-like of times to report the solution at. Defaults to
+        300 evenly spaced points across t_span -- dense enough for a
+        smooth plot without being wasteful.
+    method : str, solve_ivp integration scheme. RK45 (default) is a
+        good general-purpose choice for this system.
+
+    Returns
+    -------
+    scipy.integrate.OdeResult -- use .t (times), .y (states, shape
+    (3, len(t)): row 0 = X, row 1 = S, row 2 = P), .success, .message.
+    """
+    if p is None:
+        p = default_params
+    if tog is None:
+        tog = default_toggles
+    if T is None:
+        T = default_conditions["T"]
+    if pH is None:
+        pH = default_conditions["pH"]
+    if t_eval is None:
+        t_eval = np.linspace(t_span[0], t_span[1], 300)
+
+    sol = solve_ivp(
+        fun=batch_odes,
+        t_span=t_span,
+        y0=y0,
+        args=(p, tog, T, pH),
+        method=method,
+        t_eval=t_eval,
+    )
+    return sol

@@ -59,8 +59,17 @@ def levenspiel_factor(P, Pmax, n):
     """
     Levenspiel-type ethanol inhibition term (dimensionless, in [0, 1]).
 
+    f(P) = max(0, 1 - P/Pmax) ** n
+
+    Guarded with max(0, ...): if the ODE solver ever overshoots P past
+    Pmax mid-integration (it can, since solve_ivp takes trial steps that
+    aren't always physically bounded), (1 - P/Pmax) would go negative,
+    and raising a negative number to a non-integer power (n=0.83) is
+    undefined for real numbers -- Python returns nan, which then breaks
+    the solver. Flooring at 0 instead means "growth is fully blocked,"
+    which is the physically correct interpretation of P >= Pmax anyway.
     """
-    return (1.0 - P / Pmax) ** n
+    return np.maximum(0.0, 1.0 - P / Pmax) ** n
 
 def gaussian_pH_growth(pH, pH_opt, sigma):
     """
