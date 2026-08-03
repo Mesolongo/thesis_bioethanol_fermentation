@@ -66,3 +66,15 @@ conditions = {
     "T": 303.15,   # K, e.g. 30 C -- CCD range is 25-45 C
     "pH": 5.0,     # CCD range is 4.0-7.0
 }
+
+# ---------------------------------------------------------------------------
+# FED-BATCH OPERATING CONDITIONS -- PLACEHOLDER / illustrative choices, not
+# literature values. See docs/assumptions_and_placeholders.pdf.
+# Constant feed strategy: F(t) = F0 (framework Section 4's simplest option).
+# ---------------------------------------------------------------------------
+fedbatch_conditions = {
+    "V0": 1.0,        # L, starting working volume -- arbitrary bench scale
+    "F0": 0.02,        # L/h, constant feed rate -- gentle dilution (~2%/h of V0)
+    "Sfeed": 400.0,    # g/L, sugar concentration in feed stock (concentrated,
+                        # above the 100-200 g/L CCD range used for S0)
+}
