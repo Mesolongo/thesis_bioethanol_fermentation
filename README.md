@@ -10,7 +10,9 @@ covering batch, fed-batch, and continuous modes.
 thesis_bioethanol_fermentation/
 ├── docs/                     Reference material
 │   ├── Bioethanol_Fermentation_Kinetic_Framework-2.pdf   the math framework
-│   └── batch_mode_coding_prompt.md                        coding-phase brief
+│   ├── batch_mode_coding_prompt.md                        batch coding-phase brief
+│   ├── rsm_ccd_coding_prompt.md                           RSM/CCD coding-phase brief (all 3 modes)
+│   └── assumptions_and_placeholders.pdf                   parameter assumptions/placeholders log
 ├── src/fermentation/         Installable package - the actual model code
 │   ├── __init__.py
 │   ├── params.py             parameter dict, toggles, operating conditions

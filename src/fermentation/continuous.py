@@ -71,12 +71,14 @@ def continuous_odes(t, y, p, tog, T, pH, D, Sfeed):
     # --- dS/dt: feed in/out (net) minus consumption for growth, minus
     # maintenance. Framework Section 2.3: dS/dt = D*(Sfeed - S) -
     # (1/Yxs)*mu*X - ms*X
-    maintenance = p["ms"] * X if tog["maintenance_on"] else 0.0
+    # maintenance gated by S > 0.0, same reasoning as batch.py/fedbatch.py.
+    maintenance = p["ms"] * X if (tog["maintenance_on"] and S > 0.0) else 0.0
     dSdt = D * (Sfeed - S) - (1.0 / p["Yxs"]) * growth_rate * X - maintenance
 
     # --- dP/dt: growth-associated + non-growth-associated, minus outflow
     # No ethanol arrives with the feed, same reasoning as fed-batch.
-    beta_term = p["beta"] * X if tog["beta_on"] else 0.0
+    # beta_term gated by S > 0.0, same reasoning as batch.py/fedbatch.py.
+    beta_term = p["beta"] * X if (tog["beta_on"] and S > 0.0) else 0.0
     dPdt = p["alpha"] * growth_rate * X + beta_term - D * P
 
     return [dXdt, dSdt, dPdt]

@@ -95,14 +95,20 @@ def fedbatch_odes(t, y, p, tog, T, pH, F0, Sfeed):
     # Framework Section 2.2: dS/dt = -(1/Yxs)*mu*X - ms*X + D*(Sfeed - S)
     # D*(Sfeed - S) is net: sugar arriving with the feed minus the sugar
     # already in the tank being diluted out at the same rate.
-    maintenance = p["ms"] * X if tog["maintenance_on"] else 0.0
+    # maintenance is gated by S > 0.0, same reasoning as batch.py: ms*X
+    # has no substrate-dependence of its own, so without the gate it
+    # would keep draining S even after it's been driven to zero (less
+    # likely here than in batch mode, since the feed term normally
+    # keeps S well-supplied, but not guaranteed at low F0/Sfeed).
+    maintenance = p["ms"] * X if (tog["maintenance_on"] and S > 0.0) else 0.0
     dSdt = -(1.0 / p["Yxs"]) * growth_rate * X - maintenance + D * (Sfeed - S)
 
     # --- dP/dt: growth-associated + non-growth-associated, minus dilution
     # No ethanol enters with the feed (feed is sugar solution only), so
     # ethanol only ever gets diluted, never topped up -- hence -D*P with
-    # no analogous "+D*(Pfeed - P)" term.
-    beta_term = p["beta"] * X if tog["beta_on"] else 0.0
+    # no analogous "+D*(Pfeed - P)" term. beta_term gated by S > 0.0,
+    # same reasoning as batch.py.
+    beta_term = p["beta"] * X if (tog["beta_on"] and S > 0.0) else 0.0
     dPdt = p["alpha"] * growth_rate * X + beta_term - D * P
 
     # --- dV/dt: volume grows by exactly what's fed in ------------------

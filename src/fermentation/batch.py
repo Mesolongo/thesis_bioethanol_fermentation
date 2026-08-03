@@ -55,15 +55,28 @@ def batch_odes(t, y, p, tog, T, pH):
 
     # --- dS/dt: substrate consumed for growth, minus maintenance -----
     # Framework Section 2.1: dS/dt = -(1/Yxs) * mu * X - ms * X
-    # Maintenance term only applies when tog["maintenance_on"] is True.
-    maintenance = p["ms"] * X if tog["maintenance_on"] else 0.0
+    # Maintenance term only applies when tog["maintenance_on"] is True,
+    # AND only while there's still substrate to maintain cells with --
+    # gated by S > 0.0. Without this, solve_ivp has no reason to stop
+    # ms*X from draining S below zero once growth-driven consumption
+    # (which does correctly go to ~0, via andrews_factor(S<=0)~0) has
+    # exhausted it -- ms*X on its own has no S-dependence at all, so a
+    # CCD point with a low S0 and fast consumption (high T, high X0)
+    # can otherwise integrate S to an arbitrarily negative, unphysical
+    # value over a 48h run. See docs/assumptions_and_placeholders.pdf
+    # Section 2.4 note (added 2026-08-03) for how this was found.
+    maintenance = p["ms"] * X if (tog["maintenance_on"] and S > 0.0) else 0.0
     dSdt = -(1.0 / p["Yxs"]) * growth_rate * X - maintenance
 
     # --- dP/dt: growth-associated + non-growth-associated ethanol ----
     # Framework Section 2.1: dP/dt = alpha * mu * X + beta * X
     # beta term (still producing ethanol after growth stops) only
-    # applies when tog["beta_on"] is True.
-    beta_term = p["beta"] * X if tog["beta_on"] else 0.0
+    # applies when tog["beta_on"] is True, AND only while S > 0.0 --
+    # same reasoning as the maintenance gate above: beta*X has no
+    # substrate dependence of its own, so without this gate it keeps
+    # manufacturing ethanol out of sugar that no longer exists once S
+    # has been driven to (or past) zero.
+    beta_term = p["beta"] * X if (tog["beta_on"] and S > 0.0) else 0.0
     dPdt = p["alpha"] * growth_rate * X + beta_term
 
     return [dXdt, dSdt, dPdt]
