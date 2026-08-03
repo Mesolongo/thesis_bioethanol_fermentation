@@ -1,16 +1,16 @@
 term,coef,p_value
-Intercept,120.0444,0.0
-T_coded,7.3057,0.0
-pH_coded,-3.0933,0.0089
-S0_coded,18.9225,0.0
-X0_coded,5.0558,0.0002
-I(T_coded ** 2),-1.7866,0.5133
-I(pH_coded ** 2),-6.0286,0.041
-I(S0_coded ** 2),-24.2631,0.0
-I(X0_coded ** 2),1.1046,0.6845
-T_coded:pH_coded,0.9935,0.3689
-T_coded:S0_coded,10.371,0.0
-T_coded:X0_coded,-1.1405,0.3047
-pH_coded:S0_coded,-3.9997,0.0024
-pH_coded:X0_coded,1.3479,0.2288
-S0_coded:X0_coded,3.1838,0.0106
+Intercept,108.0035,0.0
+T_coded,-5.926,0.0014
+pH_coded,-2.7083,0.088
+S0_coded,8.1429,0.0001
+X0_coded,3.4683,0.0344
+I(T_coded ** 2),-14.2297,0.0028
+I(pH_coded ** 2),-3.7189,0.3551
+I(S0_coded ** 2),-15.9815,0.0012
+I(X0_coded ** 2),2.5747,0.5184
+T_coded:pH_coded,1.3612,0.3979
+T_coded:S0_coded,-0.5282,0.7399
+T_coded:X0_coded,-2.6854,0.1083
+pH_coded:S0_coded,-2.4727,0.1363
+pH_coded:X0_coded,1.0796,0.5004
+S0_coded:X0_coded,1.8118,0.2656
