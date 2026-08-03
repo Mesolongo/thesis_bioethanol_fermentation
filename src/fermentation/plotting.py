@@ -177,6 +177,178 @@ def sanity_check_fedbatch(sol, F0=None, V0=None, verbose=True):
     return results
 
 
+def plot_continuous(sol, title="Continuous fermentation", save_path=None):
+    """
+    Plot X, S, P vs time from a solve_ivp result (as returned by
+    continuous.run_continuous).
+
+    Three subplots, same as batch -- continuous mode has no V state
+    (volume is held constant by definition), so there's nothing extra to
+    plot beyond X, S, P.
+
+    Parameters
+    ----------
+    sol : scipy.integrate.OdeResult, from run_continuous
+    title : str, overall figure title
+    save_path : str or None -- if given, also saves the figure there
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+    """
+    t = sol.t
+    X, S, P = sol.y
+
+    fig, axes = plt.subplots(1, 3, figsize=(13, 4))
+
+    axes[0].plot(t, X, color="tab:green")
+    axes[0].set_title("Biomass (X)")
+    axes[0].set_xlabel("time (h)")
+    axes[0].set_ylabel("g/L")
+
+    axes[1].plot(t, S, color="tab:blue")
+    axes[1].set_title("Substrate (S)")
+    axes[1].set_xlabel("time (h)")
+    axes[1].set_ylabel("g/L")
+
+    axes[2].plot(t, P, color="tab:red")
+    axes[2].set_title("Ethanol (P)")
+    axes[2].set_xlabel("time (h)")
+    axes[2].set_ylabel("g/L")
+
+    for ax in axes:
+        ax.grid(alpha=0.3)
+
+    fig.suptitle(title)
+    fig.tight_layout()
+
+    if save_path is not None:
+        fig.savefig(save_path, dpi=150, bbox_inches="tight")
+
+    return fig
+
+
+def plot_washout_curve(washout_result, title="Washout curve", save_path=None):
+    """
+    Plot steady-state X*, S*, P* vs dilution rate D, from a
+    continuous.washout_scan() result.
+
+    This is the classic continuous-fermentation "washout curve": X* rises
+    with D, peaks, then collapses to zero once D exceeds what the culture's
+    own growth kinetics can sustain -- the washout point. Points where the
+    solver itself failed (result["success"] is False) are excluded rather
+    than plotted as NaN gaps, so the curve reads cleanly.
+
+    Parameters
+    ----------
+    washout_result : dict, from continuous.washout_scan()
+    title : str, overall figure title
+    save_path : str or None -- if given, also saves the figure there
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+    """
+    D = washout_result["D"]
+    ok = washout_result["success"]
+
+    fig, axes = plt.subplots(1, 3, figsize=(13, 4))
+
+    axes[0].plot(D[ok], washout_result["X_final"][ok], "o-", color="tab:green")
+    axes[0].set_title("Steady-state biomass (X*)")
+    axes[0].set_xlabel("D (h^-1)")
+    axes[0].set_ylabel("g/L")
+
+    axes[1].plot(D[ok], washout_result["S_final"][ok], "o-", color="tab:blue")
+    axes[1].set_title("Steady-state substrate (S*)")
+    axes[1].set_xlabel("D (h^-1)")
+    axes[1].set_ylabel("g/L")
+
+    axes[2].plot(D[ok], washout_result["P_final"][ok], "o-", color="tab:red")
+    axes[2].set_title("Steady-state ethanol (P*)")
+    axes[2].set_xlabel("D (h^-1)")
+    axes[2].set_ylabel("g/L")
+
+    for ax in axes:
+        ax.grid(alpha=0.3)
+
+    fig.suptitle(title)
+    fig.tight_layout()
+
+    if save_path is not None:
+        fig.savefig(save_path, dpi=150, bbox_inches="tight")
+
+    return fig
+
+
+def sanity_check_continuous(sol, D=None, tol_frac=0.02, verbose=True):
+    """
+    Basic physical-plausibility checks on a continuous_odes solve_ivp
+    result.
+
+    Same non-negativity checks as batch/fed-batch, plus a
+    continuous-specific one: if the run reached steady state (checked by
+    looking at how much X changes over the last 10% of the time series),
+    growth rate mu at the final state should equal D + kd (not just D --
+    continuous_toggles defaults to cell_death_on=True, so the true balance
+    at steady state is mu = D + kd, not the textbook mu = D that assumes
+    no death term). If the run hasn't reached steady state within t_span,
+    that check is skipped rather than reported as a failure, since it
+    isn't a meaningful comparison yet.
+
+    Parameters
+    ----------
+    sol : scipy.integrate.OdeResult, from run_continuous
+    D : float or None -- dilution rate used for this run, needed for the
+        steady-state check. If None, that check is skipped.
+    tol_frac : float, how much X is allowed to change (as a fraction of
+        its final value) over the last 10% of the run and still count as
+        "reached steady state"
+    verbose : bool, print PASS/FAIL for each check
+
+    Returns
+    -------
+    dict : check name -> bool (True = passed)
+    """
+    from .kinetics import mu as mu_func, arrhenius_factor
+    from .params import params as p, conditions as default_conditions
+
+    X, S, P = sol.y
+    t = sol.t
+    tol = 1e-6
+
+    results = {
+        "solver_success": bool(sol.success),
+        "X_non_negative": bool(np.all(X >= -tol)),
+        "S_non_negative": bool(np.all(S >= -tol)),
+        "P_non_negative": bool(np.all(P >= -tol)),
+    }
+
+    n_tail = max(2, len(t) // 10)
+    X_tail = X[-n_tail:]
+    reached_steady_state = bool(
+        np.ptp(X_tail) <= tol_frac * max(abs(X_tail[-1]), tol)
+    )
+    results["reached_steady_state"] = reached_steady_state
+
+    if D is not None and reached_steady_state:
+        Xf, Sf, Pf = X[-1], S[-1], P[-1]
+        T = default_conditions["T"]
+        pH = default_conditions["pH"]
+        mu_final = mu_func(Sf, Pf, T, pH, p)
+        k_d = arrhenius_factor(T, p["kd0"], p["Ea_death"], p["T_ref"])
+        results["mu_matches_D_plus_kd"] = bool(
+            np.isclose(mu_final, D + k_d, atol=1e-3, rtol=1e-2)
+        )
+
+    if verbose:
+        for name, passed in results.items():
+            mark = "PASS" if passed else "FAIL"
+            print(f"[{mark}] {name}")
+
+    return results
+
+
 def sanity_check(sol, verbose=True):
     """
     Basic physical-plausibility checks on a batch_odes solve_ivp result.

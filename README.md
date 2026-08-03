@@ -17,7 +17,7 @@ thesis_bioethanol_fermentation/
 │   ├── kinetics.py           mu(S,P,T,pH) and its four component factors
 │   ├── batch.py               batch-mode ODE system + solve_ivp wrapper
 │   ├── fedbatch.py            fed-batch ODE system
-│   ├── continuous.py          continuous/steady-state system (later)
+│   ├── continuous.py          continuous ODE system + washout analysis
 │   └── plotting.py           shared plotting / mass-balance-check helpers
 ├── notebooks/                 One notebook per fermentation mode / phase
 │   ├── 01_batch_model.ipynb
@@ -62,5 +62,5 @@ pip install -r requirements.txt
 - [x] Batch mode: dX/dt, dS/dt, dP/dt
 - [x] Batch mode: solve_ivp integration + sanity check
 - [x] Fed-batch mode
-- [ ] Continuous mode
+- [x] Continuous mode
 - [ ] RSM / CCD design

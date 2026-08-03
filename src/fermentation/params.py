@@ -78,3 +78,27 @@ fedbatch_conditions = {
     "Sfeed": 400.0,    # g/L, sugar concentration in feed stock (concentrated,
                         # above the 100-200 g/L CCD range used for S0)
 }
+
+# ---------------------------------------------------------------------------
+# CONTINUOUS-MODE OPERATING CONDITIONS -- PLACEHOLDER / illustrative choices,
+# not literature values. See docs/assumptions_and_placeholders.pdf.
+# D is an operating choice, not a fixed parameter -- must stay below the
+# washout point. At T=T_ref, pH=pH_opt_growth, P=0 (best case), the Andrews
+# term alone caps achievable mu at ~0.251 h^-1 -- well below mu_max=0.5086 --
+# so that, not mu_max, is the practical washout ceiling at this operating
+# point. D=0.05 h^-1 sits at ~20% of that ceiling, a comfortable margin.
+# ---------------------------------------------------------------------------
+continuous_conditions = {
+    "D": 0.05,        # h^-1, dilution rate F/V -- must stay below washout
+    "Sfeed": 400.0,    # g/L, reused from fedbatch_conditions for consistency
+}
+
+# ---------------------------------------------------------------------------
+# CONTINUOUS-MODE TOGGLES -- copy of `toggles` with cell_death_on flipped to
+# True. Unlike batch/fed-batch (24-72h runs, death safe to ignore per the
+# framework), continuous reactors can run indefinitely, so residence time
+# isn't capped -- the framework notes kd matters more here, especially at
+# low D or high T. Kept as a separate dict so batch/fed-batch defaults
+# (toggles, above) are untouched.
+# ---------------------------------------------------------------------------
+continuous_toggles = {**toggles, "cell_death_on": True}
