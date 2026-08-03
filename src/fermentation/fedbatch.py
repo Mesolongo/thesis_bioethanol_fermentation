@@ -23,7 +23,7 @@ tank volume is fixed or growing, so kinetics.py is imported as-is.
 import numpy as np
 from scipy.integrate import solve_ivp
 
-from .kinetics import mu, arrhenius_factor
+from .kinetics import mu, arrhenius_factor, levenspiel_factor
 from .params import (
     params as default_params,
     toggles as default_toggles,
@@ -107,8 +107,12 @@ def fedbatch_odes(t, y, p, tog, T, pH, F0, Sfeed):
     # No ethanol enters with the feed (feed is sugar solution only), so
     # ethanol only ever gets diluted, never topped up -- hence -D*P with
     # no analogous "+D*(Pfeed - P)" term. beta_term gated by S > 0.0,
-    # same reasoning as batch.py.
-    beta_term = p["beta"] * X if (tog["beta_on"] and S > 0.0) else 0.0
+    # same reasoning as batch.py, AND by the Levenspiel P-inhibition
+    # factor so it tapers to zero as P -> Pmax, same fix and same
+    # reasoning as batch.py (see that file's comment; closes
+    # docs/assumptions_and_placeholders.pdf Section 8.5(b)).
+    f_P = levenspiel_factor(P, p["Pmax"], p["n"])
+    beta_term = p["beta"] * X * f_P if (tog["beta_on"] and S > 0.0) else 0.0
     dPdt = p["alpha"] * growth_rate * X + beta_term - D * P
 
     # --- dV/dt: volume grows by exactly what's fed in ------------------
@@ -119,7 +123,8 @@ def fedbatch_odes(t, y, p, tog, T, pH, F0, Sfeed):
 
 
 def run_fedbatch(y0, t_span, p=None, tog=None, T=None, pH=None,
-                  F0=None, Sfeed=None, t_eval=None, method="RK45"):
+                  F0=None, Sfeed=None, t_eval=None, method="RK45",
+                  rtol=1e-6, atol=1e-9):
     """
     Integrate the fed-batch ODE system with scipy.integrate.solve_ivp.
 
@@ -138,6 +143,10 @@ def run_fedbatch(y0, t_span, p=None, tog=None, T=None, pH=None,
     t_eval : array-like of times to report the solution at. Defaults to
         300 evenly spaced points across t_span.
     method : str, solve_ivp integration scheme.
+    rtol, atol : float, solver tolerances, tightened from scipy's
+        defaults for the same reason as batch.py's run_batch -- see that
+        function's docstring. beta_term here has the identical P ->
+        Pmax singularity.
 
     Returns
     -------
@@ -167,5 +176,7 @@ def run_fedbatch(y0, t_span, p=None, tog=None, T=None, pH=None,
         args=(p, tog, T, pH, F0, Sfeed),
         method=method,
         t_eval=t_eval,
+        rtol=rtol,
+        atol=atol,
     )
     return sol

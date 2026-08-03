@@ -23,7 +23,7 @@ to see washout happen rather than just knowing it exists.
 import numpy as np
 from scipy.integrate import solve_ivp
 
-from .kinetics import mu, arrhenius_factor
+from .kinetics import mu, arrhenius_factor, levenspiel_factor
 from .params import (
     params as default_params,
     continuous_toggles as default_toggles,
@@ -77,15 +77,20 @@ def continuous_odes(t, y, p, tog, T, pH, D, Sfeed):
 
     # --- dP/dt: growth-associated + non-growth-associated, minus outflow
     # No ethanol arrives with the feed, same reasoning as fed-batch.
-    # beta_term gated by S > 0.0, same reasoning as batch.py/fedbatch.py.
-    beta_term = p["beta"] * X if (tog["beta_on"] and S > 0.0) else 0.0
+    # beta_term gated by S > 0.0, same reasoning as batch.py/fedbatch.py,
+    # AND by the Levenspiel P-inhibition factor so it tapers to zero as
+    # P -> Pmax, same fix and reasoning as batch.py (closes
+    # docs/assumptions_and_placeholders.pdf Section 8.5(b)).
+    f_P = levenspiel_factor(P, p["Pmax"], p["n"])
+    beta_term = p["beta"] * X * f_P if (tog["beta_on"] and S > 0.0) else 0.0
     dPdt = p["alpha"] * growth_rate * X + beta_term - D * P
 
     return [dXdt, dSdt, dPdt]
 
 
 def run_continuous(y0, t_span, p=None, tog=None, T=None, pH=None,
-                    D=None, Sfeed=None, t_eval=None, method="RK45"):
+                    D=None, Sfeed=None, t_eval=None, method="RK45",
+                    rtol=1e-6, atol=1e-9):
     """
     Integrate the continuous-mode ODE system with scipy.integrate.solve_ivp.
 
@@ -107,6 +112,12 @@ def run_continuous(y0, t_span, p=None, tog=None, T=None, pH=None,
     t_eval : array-like of times to report the solution at. Defaults to
         300 evenly spaced points across t_span.
     method : str, solve_ivp integration scheme.
+    rtol, atol : float, solver tolerances, tightened from scipy's
+        defaults for the same reason as batch.py's run_batch -- see that
+        function's docstring. Less likely to bite here (continuous
+        mode's -D*P outflow term generally keeps steady-state P below
+        Pmax except at very low D), but applied for consistency since
+        the same singular term is present.
 
     Returns
     -------
@@ -135,6 +146,8 @@ def run_continuous(y0, t_span, p=None, tog=None, T=None, pH=None,
         args=(p, tog, T, pH, D, Sfeed),
         method=method,
         t_eval=t_eval,
+        rtol=rtol,
+        atol=atol,
     )
     return sol
 

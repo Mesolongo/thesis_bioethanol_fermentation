@@ -14,7 +14,7 @@ passed in as fixed arguments alongside the state vector.
 import numpy as np
 from scipy.integrate import solve_ivp
 
-from .kinetics import mu, arrhenius_factor
+from .kinetics import mu, arrhenius_factor, levenspiel_factor
 from .params import params as default_params, toggles as default_toggles, conditions as default_conditions
 
 
@@ -76,14 +76,26 @@ def batch_odes(t, y, p, tog, T, pH):
     # substrate dependence of its own, so without this gate it keeps
     # manufacturing ethanol out of sugar that no longer exists once S
     # has been driven to (or past) zero.
-    beta_term = p["beta"] * X if (tog["beta_on"] and S > 0.0) else 0.0
+    #
+    # It is ALSO gated by the same Levenspiel P-inhibition factor that
+    # already throttles the alpha*mu*X term to zero as P -> Pmax. Before
+    # this fix, beta*X had no P-dependence of its own, so it kept
+    # producing ethanol past Pmax whenever S was still available --
+    # physically wrong, since Pmax represents the ethanol concentration
+    # at which the cells' overall metabolism (not just growth) is fully
+    # inhibited, not just a growth-specific ceiling. Flagged as an open
+    # issue in docs/assumptions_and_placeholders.pdf Section 8.5(b);
+    # this closes it out. f_P is recomputed here (cheap) rather than
+    # threading it out of mu(), to keep mu()'s signature unchanged.
+    f_P = levenspiel_factor(P, p["Pmax"], p["n"])
+    beta_term = p["beta"] * X * f_P if (tog["beta_on"] and S > 0.0) else 0.0
     dPdt = p["alpha"] * growth_rate * X + beta_term
 
     return [dXdt, dSdt, dPdt]
 
 
 def run_batch(y0, t_span, p=None, tog=None, T=None, pH=None, t_eval=None,
-              method="RK45"):
+              method="RK45", rtol=1e-6, atol=1e-9):
     """
     Integrate the batch-mode ODE system with scipy.integrate.solve_ivp.
 
@@ -102,6 +114,21 @@ def run_batch(y0, t_span, p=None, tog=None, T=None, pH=None, t_eval=None,
         smooth plot without being wasteful.
     method : str, solve_ivp integration scheme. RK45 (default) is a
         good general-purpose choice for this system.
+    rtol, atol : float, solver tolerances. Tightened from scipy's own
+        defaults (1e-3, 1e-6) to 1e-6/1e-9 -- needed because
+        levenspiel_factor(P, Pmax, n) with n=0.83 < 1 has a derivative
+        that diverges as P -> Pmax (d/dP[(1-P/Pmax)^n] ~ (1-P/Pmax)^(n-1),
+        n-1 = -0.17). Once beta_term was also gated by this factor (see
+        the P-inhibition fix above), both dP/dt terms shrink toward zero
+        together near Pmax, and at scipy's default tolerance RK45's dense
+        -output interpolation produced a small (~0.003 g/L) spurious dip
+        in P there -- a numerical artifact, not real dynamics (dP/dt is
+        analytically a sum of two non-negative terms, so P is
+        monotonically non-decreasing by construction). Verified this
+        tolerance eliminates the dip (checked down to 1e-8/1e-10, no
+        further improvement) without materially changing any other
+        reported value. See docs/assumptions_and_placeholders.pdf
+        Section 8.5(b) update.
 
     Returns
     -------
@@ -126,5 +153,7 @@ def run_batch(y0, t_span, p=None, tog=None, T=None, pH=None, t_eval=None,
         args=(p, tog, T, pH),
         method=method,
         t_eval=t_eval,
+        rtol=rtol,
+        atol=atol,
     )
     return sol
