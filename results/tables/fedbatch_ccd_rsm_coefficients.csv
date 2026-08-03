@@ -1,0 +1,16 @@
+term,coef,p_value
+Intercept,77.1337,0.0
+T_coded,7.9143,0.0
+pH_coded,-4.0957,0.0087
+F0_coded,-11.0388,0.0
+Sfeed_coded,-2.6795,0.0649
+I(T_coded ** 2),-2.903,0.4232
+I(pH_coded ** 2),-2.15,0.5508
+I(F0_coded ** 2),5.7296,0.1266
+I(Sfeed_coded ** 2),-2.0122,0.5763
+T_coded:pH_coded,3.5474,0.0258
+T_coded:F0_coded,-0.2973,0.8362
+T_coded:Sfeed_coded,3.1285,0.0449
+pH_coded:F0_coded,-0.9066,0.5313
+pH_coded:Sfeed_coded,-1.3332,0.3615
+F0_coded:Sfeed_coded,-2.4732,0.1028
