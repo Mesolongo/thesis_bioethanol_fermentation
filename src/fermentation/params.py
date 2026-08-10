@@ -12,7 +12,8 @@ R = 8.314e-3  # kJ/(mol*K)  -- kJ units chosen to match Ea in kJ/mol
 # ---------------------------------------------------------------------------
 params = {
     # Andrews substrate inhibition (Zentou et al., 2019 -- molasses)
-    "mu_max": 0.5086,      # h^-1, at reference T (30-33 C)
+    "mu_max": 0.5086,      # h^-1, at reference T (30 C, Zentou et al.'s own
+                            # fixed experimental temperature)
     "Ks": 47.54,           # g/L
     "Ki": 181.02,          # g/L
 
@@ -20,11 +21,15 @@ params = {
     "Ea_growth": 34.61,    # kJ/mol
     "Ea_ethanol": 34.96,   # kJ/mol
     "Ea_death": 177.7,     # kJ/mol
-    "T_ref": 303.15,       # K (~30 C, where mu_max above was measured)
+    "T_ref": 303.15,       # K (30 C, where mu_max above was measured)
 
     # Levenspiel ethanol inhibition (Zentou 2021 / Kechkar 2025)
     "n": 0.83,             # exponent
-    "Pmax": 73.55,         # g/L
+    "Pmax": 73.55,         # g/L -- see docs/assumptions_and_placeholders.pdf
+                            # Section 1 for the broader literature range and
+                            # a more recent alternative (Silva et al. 2024)
+                            # that treats this as T/S0-dependent rather than
+                            # a single constant
 
     # Gaussian pH terms (Narendranath & Power, 2005)
     "pH_opt_growth": 5.0,      # center, near-flat factor over pH 4-6
@@ -36,26 +41,11 @@ params = {
     "Yxs": 0.286,          # g biomass / g substrate
     "Yps": 0.431,          # g ethanol / g substrate
 
-    # Cell death (Arrhenius-scaled). kd0 recalibrated 2026-08-03 -- was an
-    # arbitrary 1.0e-3 placeholder; now anchored to the framework's OWN
-    # stated typical range for kd (0.001-0.05 h^-1, "calculated using the
-    # Arrhenius equation above", i.e. the framework's author already used
-    # some kd0 to produce that range, just didn't state it explicitly).
-    # Checked which (T_low, T_high) pair makes kd(T_low)=0.001 and
-    # kd(T_high)=0.05 self-consistent under the ALREADY-cited Ea_death =
-    # 177.7 kJ/mol (unchanged): only T_low=25C, T_high=42C reproduces the
-    # implied ~50x ratio closely (47.8x, vs. e.g. 25-45C giving 90.6x or
-    # 30-42C giving 14.7x) -- and 25-42C also matches the framework's own
-    # already-cited "roughly 30-42C" tested range for mu_max and "critical
-    # temperature around 38-40C" for abrupt death, so this isn't a fitted
-    # coincidence, it's the same window the framework already anchors
-    # everything else to. Backing out kd0 (value at T_ref=30C) from each
-    # anchor independently gives 3.26e-3 (from the 25C/0.001 anchor) and
-    # 3.41e-3 (from the 42C/0.05 anchor) -- within 5% of each other, a
-    # good independent consistency check, not a forced match. Used their
-    # geometric mean. See docs/assumptions_and_placeholders.pdf Section
-    # 2.2 for the full derivation and the resulting kd(T) values.
-    "kd0": 3.34e-3,        # h^-1 (was 1.0e-3)
+    # Cell death (Arrhenius-scaled). kd0 is anchored to the framework's own
+    # stated typical range for kd (0.001-0.05 h^-1) via the already-cited
+    # Ea_death=177.7 kJ/mol -- see docs/assumptions_and_placeholders.pdf
+    # Section 2.2 for the full derivation and the resulting kd(T) values.
+    "kd0": 3.34e-3,        # h^-1, at T_ref = 30 C
 
     # -----------------------------------------------------------------
     # OPEN / FREE PARAMETERS -- no literature-backed number yet.
@@ -69,23 +59,15 @@ params = {
 # ---------------------------------------------------------------------------
 # TOGGLES -- for later with/without sensitivity comparison
 # ---------------------------------------------------------------------------
-# cell_death_on default changed 2026-08-03: was False, on the framework's
-# reasoning that death is "safe to ignore" over a 24-72h batch/fed-batch
-# run. That reasoning was calibrated around the illustrative T~30C point,
-# not checked against the full 25-45C CCD range -- the batch CCD's own
-# "best operating point" search kept pushing T to its 45C upper bound,
-# which turned out to be an artifact of death being switched off: turning
-# it on at that same point dropped biomass ~70% and titer ~23% over 48h,
-# and a temperature sweep with death on shows a real interior optimum
-# around 35-38C, not a monotonic climb to 45C (Ea_death=177.7 kJ/mol is
-# ~5x growth's own activation energy, so death accelerates far faster than
-# growth does as T rises -- exactly what the framework's Section 1.4
-# describes qualitatively, just not switched on to actually show it). See
-# docs/assumptions_and_placeholders.pdf Section 4 for the full account.
+# cell_death_on=True in every mode: Ea_death is ~5x growth's own activation
+# energy, so death accelerates far faster than growth as T rises. With death
+# on, batch and fed-batch's fitted response surfaces develop real, negative
+# T^2 curvature and their predicted optima move off the design's 45 C upper
+# bound. See docs/assumptions_and_placeholders.pdf Section 4.
 toggles = {
     "maintenance_on": True,     # Pirt term in dS/dt
     "beta_on": True,            # non-growth-associated term in dP/dt
-    "cell_death_on": True,      # was False; see comment above (2026-08-03)
+    "cell_death_on": True,
 }
 
 # ---------------------------------------------------------------------------
@@ -125,14 +107,10 @@ continuous_conditions = {
 
 # ---------------------------------------------------------------------------
 # CONTINUOUS-MODE TOGGLES -- kept as its own dict, separate from `toggles`
-# above, even though both now have cell_death_on=True. Originally this
-# dict existed specifically to turn death on for continuous mode while
-# batch/fed-batch defaulted to off; now that `toggles` itself defaults to
-# True (2026-08-03, see comment above), continuous_toggles is redundant in
-# value but kept for two reasons: existing code/notebooks already import
-# it by name, and it documents that continuous mode's need for cell death
-# was never in question the way batch/fed-batch's was -- continuous
-# reactors run indefinitely, so residence time was never capped the way
-# batch/fed-batch's 24-72h runs were assumed to be.
+# above, even though both currently have cell_death_on=True. Existing code
+# and notebooks import it by name, and keeping it separate documents that
+# continuous mode's need for cell death was never in question the way
+# batch/fed-batch's was -- continuous reactors run indefinitely, so
+# residence time is never capped the way batch/fed-batch's 24-72h runs are.
 # ---------------------------------------------------------------------------
 continuous_toggles = {**toggles, "cell_death_on": True}

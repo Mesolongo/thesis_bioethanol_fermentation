@@ -79,8 +79,7 @@ def continuous_odes(t, y, p, tog, T, pH, D, Sfeed):
     # No ethanol arrives with the feed, same reasoning as fed-batch.
     # beta_term gated by S > 0.0, same reasoning as batch.py/fedbatch.py,
     # AND by the Levenspiel P-inhibition factor so it tapers to zero as
-    # P -> Pmax, same fix and reasoning as batch.py (closes
-    # docs/assumptions_and_placeholders.pdf Section 8.5(b)).
+    # P -> Pmax, same reasoning as batch.py.
     f_P = levenspiel_factor(P, p["Pmax"], p["n"])
     beta_term = p["beta"] * X * f_P if (tog["beta_on"] and S > 0.0) else 0.0
     dPdt = p["alpha"] * growth_rate * X + beta_term - D * P

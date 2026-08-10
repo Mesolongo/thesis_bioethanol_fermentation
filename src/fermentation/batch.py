@@ -64,7 +64,7 @@ def batch_odes(t, y, p, tog, T, pH):
     # CCD point with a low S0 and fast consumption (high T, high X0)
     # can otherwise integrate S to an arbitrarily negative, unphysical
     # value over a 48h run. See docs/assumptions_and_placeholders.pdf
-    # Section 2.4 note (added 2026-08-03) for how this was found.
+    # Section 2.5.
     maintenance = p["ms"] * X if (tog["maintenance_on"] and S > 0.0) else 0.0
     dSdt = -(1.0 / p["Yxs"]) * growth_rate * X - maintenance
 
@@ -78,15 +78,13 @@ def batch_odes(t, y, p, tog, T, pH):
     # has been driven to (or past) zero.
     #
     # It is ALSO gated by the same Levenspiel P-inhibition factor that
-    # already throttles the alpha*mu*X term to zero as P -> Pmax. Before
-    # this fix, beta*X had no P-dependence of its own, so it kept
-    # producing ethanol past Pmax whenever S was still available --
-    # physically wrong, since Pmax represents the ethanol concentration
-    # at which the cells' overall metabolism (not just growth) is fully
-    # inhibited, not just a growth-specific ceiling. Flagged as an open
-    # issue in docs/assumptions_and_placeholders.pdf Section 8.5(b);
-    # this closes it out. f_P is recomputed here (cheap) rather than
-    # threading it out of mu(), to keep mu()'s signature unchanged.
+    # already throttles the alpha*mu*X term to zero as P -> Pmax, so total
+    # ethanol production (both routes) can never exceed Pmax -- Pmax
+    # represents the ethanol concentration at which the cells' overall
+    # metabolism is fully inhibited, not just a growth-specific ceiling.
+    # f_P is recomputed here (cheap) rather than threading it out of
+    # mu(), to keep mu()'s signature unchanged. See
+    # docs/assumptions_and_placeholders.pdf Section 2.4 / 8.5.
     f_P = levenspiel_factor(P, p["Pmax"], p["n"])
     beta_term = p["beta"] * X * f_P if (tog["beta_on"] and S > 0.0) else 0.0
     dPdt = p["alpha"] * growth_rate * X + beta_term
@@ -114,21 +112,16 @@ def run_batch(y0, t_span, p=None, tog=None, T=None, pH=None, t_eval=None,
         smooth plot without being wasteful.
     method : str, solve_ivp integration scheme. RK45 (default) is a
         good general-purpose choice for this system.
-    rtol, atol : float, solver tolerances. Tightened from scipy's own
-        defaults (1e-3, 1e-6) to 1e-6/1e-9 -- needed because
+    rtol, atol : float, solver tolerances, tightened from scipy's own
+        defaults (1e-3, 1e-6) to 1e-6/1e-9. Needed because
         levenspiel_factor(P, Pmax, n) with n=0.83 < 1 has a derivative
         that diverges as P -> Pmax (d/dP[(1-P/Pmax)^n] ~ (1-P/Pmax)^(n-1),
-        n-1 = -0.17). Once beta_term was also gated by this factor (see
-        the P-inhibition fix above), both dP/dt terms shrink toward zero
-        together near Pmax, and at scipy's default tolerance RK45's dense
-        -output interpolation produced a small (~0.003 g/L) spurious dip
-        in P there -- a numerical artifact, not real dynamics (dP/dt is
+        n-1 = -0.17); both dP/dt terms shrink toward zero together near
+        Pmax, and this tolerance is needed to resolve that region cleanly
+        without spurious non-monotonic artifacts in P (dP/dt is
         analytically a sum of two non-negative terms, so P is
-        monotonically non-decreasing by construction). Verified this
-        tolerance eliminates the dip (checked down to 1e-8/1e-10, no
-        further improvement) without materially changing any other
-        reported value. See docs/assumptions_and_placeholders.pdf
-        Section 8.5(b) update.
+        monotonically non-decreasing by construction). See
+        docs/assumptions_and_placeholders.pdf Section 8.5.
 
     Returns
     -------

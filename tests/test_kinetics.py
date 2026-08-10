@@ -8,7 +8,7 @@ mass-balance identity in a toggles-off simplified case, and -- the main
 regression target -- that ethanol concentration P can never exceed Pmax
 in any of the three modes now that beta_term is gated by
 levenspiel_factor(P, Pmax, n) the same way alpha*mu*X already is (see
-docs/assumptions_and_placeholders.md Section 8.5(b)). Also checks the
+docs/assumptions_and_placeholders.md Section 8.5). Also checks the
 P_non_decreasing property that motivated tightening solve_ivp's default
 tolerance (same section).
 """
@@ -170,9 +170,9 @@ def test_beta_term_vanishes_at_pmax(odes_fn, y, args):
     """
     At P = Pmax, levenspiel_factor is exactly 0, so BOTH the
     alpha*mu*X and the beta*X contributions to dP/dt should vanish --
-    the specific regression this test protects: before the fix, beta*X
-    kept producing ethanol past Pmax because it wasn't gated by the same
-    factor as the growth-associated term.
+    beta*X is gated by the same Levenspiel P-inhibition factor as the
+    growth-associated term, so neither route can produce ethanol past
+    Pmax.
     """
     y = list(y)
     y[2] = params["Pmax"]  # P = Pmax exactly
@@ -205,7 +205,7 @@ def test_batch_P_never_exceeds_Pmax():
     # Small headroom (not 1e-6) for floating-point/solver-step overshoot
     # right at the singular boundary (levenspiel_factor's derivative
     # diverges as P -> Pmax, n=0.83 < 1) -- observed overshoot is O(1e-5)
-    # g/L even at the tightened tolerance (Section 8.5(b)), nowhere close
+    # g/L even at the tightened tolerance (Section 8.5), nowhere close
     # to a real violation of the Pmax ceiling.
     assert sol.y[2].max() <= params["Pmax"] + 1e-3
 
@@ -213,7 +213,7 @@ def test_batch_P_never_exceeds_Pmax():
 def test_batch_P_monotonically_non_decreasing():
     """
     dP/dt is analytically a sum of two non-negative terms (see
-    docs/assumptions_and_placeholders.md Section 8.5(b)), so P must be
+    docs/assumptions_and_placeholders.md Section 8.5), so P must be
     non-decreasing along any trajectory. This is the property that
     motivated tightening solve_ivp's tolerance -- regression test for
     that fix, not just the gating fix.
@@ -225,15 +225,16 @@ def test_batch_P_monotonically_non_decreasing():
 
 
 def test_fedbatch_P_never_exceeds_Pmax():
-    # Low F0 (long residence time) is the regime that most stressed the
-    # pre-fix bug (Section 8.5(b) cites P(48h)=98.88 g/L at F0=0.005 L/h).
+    # Low F0 (long residence time) is the regime that most stresses the
+    # Pmax ceiling -- without the Levenspiel gate on beta*X (Section 8.5),
+    # P(48h) would exceed Pmax at F0=0.005 L/h.
     sol = run_fedbatch(y0=[1.0, 150.0, 0.0, 1.0], t_span=(0, 96),
                         F0=0.005, Sfeed=600.0, T=308.15, pH=5.0)
     assert sol.success
     # Small headroom (not 1e-6) for floating-point/solver-step overshoot
     # right at the singular boundary (levenspiel_factor's derivative
     # diverges as P -> Pmax, n=0.83 < 1) -- observed overshoot is O(1e-5)
-    # g/L even at the tightened tolerance (Section 8.5(b)), nowhere close
+    # g/L even at the tightened tolerance (Section 8.5), nowhere close
     # to a real violation of the Pmax ceiling.
     assert sol.y[2].max() <= params["Pmax"] + 1e-3
 
@@ -245,18 +246,17 @@ def test_continuous_P_never_exceeds_Pmax():
     # Small headroom (not 1e-6) for floating-point/solver-step overshoot
     # right at the singular boundary (levenspiel_factor's derivative
     # diverges as P -> Pmax, n=0.83 < 1) -- observed overshoot is O(1e-5)
-    # g/L even at the tightened tolerance (Section 8.5(b)), nowhere close
+    # g/L even at the tightened tolerance (Section 8.5), nowhere close
     # to a real violation of the Pmax ceiling.
     assert sol.y[2].max() <= params["Pmax"] + 1e-3
 
 
 # ---------------------------------------------------------------------------
 # Batch mode's T/pH "optimum" is a saturation artifact, not a real
-# preference -- regression tests for the correction in
-# docs/assumptions_and_placeholders.md Section 10 (2026-08-03), prompted by
-# a question about whether T=25 C matches any literature-reported optimum
-# (it doesn't, and a direct sweep shows it isn't a real optimum in this
-# model either once S0 is high enough).
+# preference -- regression tests for the finding documented in
+# docs/assumptions_and_placeholders.md Section 10: T=25 C does not match
+# any literature-reported optimum, and a direct sweep confirms it isn't a
+# real optimum in this model either once S0 is high enough.
 # ---------------------------------------------------------------------------
 
 def test_batch_P_tied_across_T_once_S0_is_sufficient():
