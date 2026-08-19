@@ -71,7 +71,7 @@ toggles = {
 }
 
 # ---------------------------------------------------------------------------
-# OPERATING CONDITIONS -- these will later be your RSM factors
+# OPERATING CONDITIONS -- these will later be my RSM factors
 # (T, pH held constant within a batch run; that's the point of batch mode)
 # ---------------------------------------------------------------------------
 conditions = {

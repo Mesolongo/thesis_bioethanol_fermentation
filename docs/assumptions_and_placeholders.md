@@ -49,6 +49,8 @@ None of the parameters below have a usable literature number. Each one is set to
 
 *Consistency with the broader literature.* This also lines up with the wider consensus for standard (non-thermotolerant) *S. cerevisiae* ethanol fermentation, which puts the optimum somewhere in the high-20s to low-30s \textdegree{}C. Several molasses/sugarcane studies report 30 \textdegree{}C as optimal - one RSM study lands on S0=200 g/L, pH 5.0, T=30 \textdegree{}C, 72h as its optimized conditions, and a corn-substrate kinetic study found that fermentation kept at 30 \textdegree{}C beat 33, 35, 38, and 42 \textdegree{}C. Silva et al. 2024 (*Biotechnology and Bioengineering*), who model the ethanol ceiling itself as a function of T and S0, find the highest achievable ceiling at T=28--32 \textdegree{}C and S0~200 g/L, decreasing as T climbs past that band. 25 \textdegree{}C sits just below this consensus range. The CCD box (25--45 \textdegree{}C) extends below it on purpose, to test whether the ceiling holds outside the narrower literature-typical window - not because 25 \textdegree{}C itself is expected to be favorable.
 
+*Caveat: the 45 \textdegree{}C upper bound is a model extrapolation, not a validated one.* Phisalaphong et al. 2006 - the source of Ea\_death and (indirectly) kd0 - only measured experimentally from 30--42 \textdegree{}C. This thesis's own literature review states that temperatures above 40 \textdegree{}C cause protein denaturation in *S. cerevisiae*, consistent with real, severe viability loss in that upper region, not a modeling artefact. So kd(45 \textdegree{}C) (Section 2.2) is produced by extending the fitted Arrhenius relationship 3 \textdegree{}C past the range it was actually fit on, not by interpolating within measured data. The CCD's upper axial point should be read as a deliberate stress-boundary probe - included so the design can distinguish genuine ceiling-saturation from a model that simply wasn't pushed hard enough to show cell death dominating - rather than as a claim that 45 \textdegree{}C is itself a meaningful or survivable operating condition. Section 5.5 checks directly whether tightening the range to the literature-matched 25--42 \textdegree{}C box changes any reported conclusion.
+
 **2.2 kd0 = 3.34e-3 h$^{-1}$ (cell-death Arrhenius pre-exponential)**
 
 *Value used* 3.34 $\times$ 10$^{-3}$ h$^{-1}$ at T\_ref = 30 \textdegree{}C.
@@ -163,6 +165,24 @@ None of these three have a literature value (Sections 2.3--2.5). A one-at-a-time
 alpha is the one that actually matters for timing: raising it from 2.0 to 5.0 (the top of the framework's stated range) cuts time-to-ceiling from 26.4h to 20.9h, about a 21% reduction, the largest single-parameter effect found in any of these sensitivity checks. beta has a smaller effect (28.0h at beta=0.01 down to 25.4h at beta=0.1), and ms has almost none (26.1--26.7h across its full stated range), consistent with ms only draining substrate for maintenance rather than feeding either ethanol-production route directly.
 
 Practical takeaway: alpha, beta, and ms should stay labelled as assumptions, not calibrated parameters. Uncertainty in these three is a bigger risk to any productivity-based claim (time-to-ceiling, Section 5.2) than to the Pmax-saturation claim in Section 5.1.
+
+**5.5 Robustness check: does the 45 \textdegree{}C extrapolation (Section 2.1 caveat) change any conclusion?**
+
+Section 2.1 flags that the CCD's 45 \textdegree{}C upper bound sits past the 30--42 \textdegree{}C range Phisalaphong et al. 2006 actually measured, so kd(45 \textdegree{}C) is an Arrhenius extrapolation rather than a validated number. To check whether that extrapolation is load-bearing for any reported result, the full batch CCD (build\_ccd -> evaluate\_design -> RSM fit -> find\_optimum, identical pipeline to Section 5.1) was re-run with T bounded to the literature-matched 25--42 \textdegree{}C instead of 25--45 \textdegree{}C, everything else (pH 4.0--7.0, S0 100--200 g/L, X0 0.5--2.5 g/L, alpha=1, n\_center=4) unchanged.
+
+| | Original (25--45 \textdegree{}C) | Tightened (25--42 \textdegree{}C) |
+|:--|:--|:--|
+| R-squared / adj. R-squared | 0.986 / 0.971 | 0.984 / 0.968 |
+| Dominant significant terms | S0, S0\textsuperscript{2}, T:S0, pH:S0, pH:X0, X0 | S0, S0\textsuperscript{2}, T:S0 |
+| RSM "optimum" (coded, box-constrained) | T=25.0 \textdegree{}C, pH=4.00, S0=173.5, X0=2.50 | T=25.0 \textdegree{}C, pH=4.00, S0=173.4, X0=2.50 |
+| RSM-predicted P\_final at that point | 76.15 g/L | 76.16 g/L |
+| Verified against real simulator | 73.55 g/L (exact Pmax) | 73.55 g/L (exact Pmax) |
+| S0 threshold (T=30 \textdegree{}C, pH=5.0, X0=2.5) | 150 g/L | 150 g/L |
+| Time-to-99.9%-Pmax optimum | T=41 \textdegree{}C, 19.62 h | T=41 \textdegree{}C, 19.62 h (41 \textdegree{}C is inside both boxes) |
+
+Every headline number is unchanged. The RSM still picks the same T=25 \textdegree{}C / pH=4.00 corner as its nominal "optimum" - still the same arbitrary pick from the flat-tie region identified in Section 5.1, not a real preference for 25 \textdegree{}C - and the real simulator still verifies it at exactly 73.5500 g/L, i.e. Pmax, either way. The S0 threshold and the time-to-ceiling optimum (T~41 \textdegree{}C, comfortably inside the literature-validated 25--42 \textdegree{}C range on its own) are identical to three significant figures. Losing the 43--45 \textdegree{}C region only drops a few interaction terms (pH:S0, pH:X0, the X0 main effect) below the p<0.05 threshold, consistent with those being smaller, secondary effects rather than anything the S0-dominated headline story depends on.
+
+*Practical implication.* The batch-mode conclusions reported in this document (Sections 5.1--5.4, 10) hold whether or not the CCD's biologically-implausible 45 \textdegree{}C corner is included. The 25--45 \textdegree{}C box is kept as the reported design (it is what Sections 5.1--5.4's numbers above were actually computed on), with this section as the explicit check that the extrapolated corner isn't secretly doing the work. Reproduced as code cells at the end of `04_batch_ccd.ipynb`.
 
 ## Section 6 --- Fed-Batch Mode Additions
 
@@ -351,7 +371,7 @@ Everything in this section is a placeholder or a scope decision. The scope/desig
 **Needs real experimental or literature data to replace a placeholder:**
 
 - `T_ref` (Section 2.1) - exact temperature at which mu_max was measured (Zentou et al. 2019).
-- `kd0` (Section 2.2) - base cell-death rate; currently anchored to the framework's own stated kd range, not a direct measurement.
+- `kd0` (Section 2.2) - base cell-death rate; currently anchored to the framework's own stated kd range, not a direct measurement. Its value at the CCD's 45 \textdegree{}C upper bound is an Arrhenius extrapolation past Phisalaphong et al. 2006's actually-measured 30--42 \textdegree{}C range (Section 2.1 caveat); Section 5.5 confirms this extrapolation doesn't change any reported batch-mode conclusion.
 - `alpha`, `beta`, `ms` (Sections 2.3--2.5) - all three would ideally be fitted jointly from batch time-course data (biomass, substrate, ethanol measured together) rather than left as physically-reasonable placeholders. A one-at-a-time sensitivity sweep has now been run in place of fitting (Section 5.4): final titer is insensitive to all three, but time-to-ceiling is sensitive to alpha in particular (~21% swing across its stated range). Until time-course data is available, these stay labelled as assumptions, not calibrated parameters, per the supervisor's guidance.
 - `sigma_pH_growth`, `sigma_pH_ethanol` (Section 3) - both currently set from the midpoint of a stated plausible range, not fitted.
 - `V0`, `F0`, `Sfeed` (Sections 6.2--6.4, 7.2--7.3) - all operating-choice placeholders; would be set to an actual reactor scale and feed protocol once one is defined. The current F0/Sfeed pairing over-feeds sugar relative to uptake (Section 6.5) and shouldn't be read as a validated operating point.
