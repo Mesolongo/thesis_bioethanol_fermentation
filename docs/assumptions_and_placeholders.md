@@ -19,6 +19,8 @@ This log keeps parameter values that come from published sources separate from v
 
 Sections 1 and 2 are the core split for batch mode: literature-sourced values with their citations, then placeholder values with the reasoning behind each choice and what it would take to replace it. Sections 3 to 5 cover the pH formulation, the model toggles, and batch mode's own CCD/RSM results (5.1). Section 6 covers what fed-batch mode adds. Section 7 covers what continuous mode adds. Section 8 covers fed-batch's RSM/CCD design and results (8.6), and Section 9 does the same for continuous mode (9.6). Section 10 pulls together the predicted best operating point for each mode. Section 11 lists what's still open - what's still a placeholder, and what it would take to replace each one with real data.
 
+The four sensitivity analyses requested at supervisor review are reproduced in full in `docs/sensitivity_analyses.md`, which collects them in one place; Sections 5.2--5.5 below carry the same results inline, alongside the parameter entries they bear on.
+
 ## Section 1 --- Literature-Sourced Parameters
 
 These values come from published work and shouldn't be changed without a citation to back it up.
@@ -123,7 +125,17 @@ Model terms that can be switched on or off, with the reasoning behind each defau
 | beta_on | True | Same reasoning for the Luedeking--Piret non-growth-associated term |
 | cell_death_on | True (all three modes) | See below |
 
-**cell_death_on = True.** kd0's Arrhenius scaling uses Ea_death = 177.7 kJ/mol (Section 1), about 5$\times$ growth's own Ea_growth = 34.61 kJ/mol, so death accelerates much faster than growth as T rises - which is exactly what the framework's qualitative description of temperature effects implies. With cell death switched on, both batch and fed-batch's fitted RSM surfaces develop a real, statistically significant negative T$^2$ curvature term, and both modes' predicted optima move off the design's 45 \textdegree{}C boundary to an interior point (or, for batch, a wide interior tie region - see Section 10). Continuous mode's own `continuous_toggles` dict is kept separate from the shared `toggles` dict, since existing code and notebooks import it by name, but the two now agree on every value.
+**cell_death_on = True.** kd0's Arrhenius scaling uses Ea_death = 177.7 kJ/mol (Section 1), about 5$\times$ growth's own Ea_growth = 34.61 kJ/mol, so death accelerates much faster than growth as T rises - which is exactly what the framework's qualitative description of temperature effects implies. That mechanism is what makes each mode's temperature response turn over at the top of the range rather than improving indefinitely, but it surfaces differently in each mode's fitted RSM, and the three shouldn't be described as if they behaved alike:
+
+| Mode | T main effect | T$^2$ curvature | Where the optimum sits |
+|:--|:--|:--|:--|
+| Batch | not significant (p=0.925) | not significant (p=0.801) | Response is saturated at Pmax across most of the design box, so the fit resolves no T structure; direct simulation shows a flat tie from 25--43 \textdegree{}C, with titer falling only above ~44 \textdegree{}C (Sections 5.1--5.2) |
+| Fed-batch | not significant (p=0.521) | significant, negative (-5.33, p=0.048) | Interior, T=33.1 \textdegree{}C (Section 8.6) |
+| Continuous | significant, negative (-0.151, p=0.025) | negative, just short of significance (-0.311, p=0.071) | Interior, T=33.4 \textdegree{}C by RSM / 35.6 \textdegree{}C by direct simulation (Section 9.6) |
+
+So fed-batch and continuous both show genuine temperature sensitivity with an interior optimum, while batch's fixed-48h response can't distinguish temperatures at all once substrate is sufficient. Batch's insensitivity is a property of the *response variable* rather than of the kinetics: time-to-ceiling, measured on the same model, does find a real interior optimum near T=41 \textdegree{}C (Section 5.2).
+
+Continuous mode's own `continuous_toggles` dict is kept separate from the shared `toggles` dict, since existing code and notebooks import it by name, but the two agree on every value.
 
 ## Section 5 --- Batch Operating Conditions
 
@@ -138,11 +150,11 @@ The `conditions` dictionary (T = 303.15 K / 30 \textdegree{}C, pH = 5.0) is just
 
 **5.1 RSM/CCD results (`04_batch_ccd.ipynb`)**
 
-The fitted second-order model gives R-squared = 0.986, adjusted R-squared = 0.971. `S0_coded` and its squared term dominate the fit (Andrews curvature); `T_coded` is a significant negative main effect, and `I(T_coded**2)` is also significant and negative.
+The fitted second-order model gives R-squared = 0.986, adjusted R-squared = 0.971 (F = 65.89, p = 1.0e-09). `S0_coded` (coef 6.620, p < 0.001) and its squared term (coef -7.466, p < 0.001) dominate the fit (Andrews curvature). Neither `T_coded` (p = 0.925) nor `I(T_coded**2)` (p = 0.801) is significant: temperature enters this fit only through its `T:S0` interaction (p = 0.022). The remaining terms clearing p < 0.05 are `X0_coded` (p = 0.047), `pH_coded:S0_coded` (p = 0.034), and `pH_coded:X0_coded` (p = 0.039). This is consistent with the flat-response finding below - once S0 clears the threshold, T and pH have almost nothing left to act on within a fixed-48h response.
 
-But the real, verified finding for batch mode is a substrate (S0) threshold, not a temperature or pH optimum. Direct simulation - not the RSM surrogate, which can carry regression noise - shows that once S0 is above about 153 g/L (checked at T=30 \textdegree{}C, pH=5.0, X0=2.5 g/L), the model reaches the ethanol ceiling, Pmax = 73.55 g/L, within 48h regardless of T, pH, or X0. Sweeping T from 25 to 44 \textdegree{}C and pH from 4.0 to 6.0 at S0=173.5 g/L gives exactly 73.5500 g/L every time, and varying X0 from 0.5 to 2.5 g/L at fixed S0 changes the outcome by less than 1e-10 g/L. Below the S0 threshold, batch mode is genuinely substrate-limited and titer scales with S0 (P=59.2 g/L at S0=100 g/L, climbing to the Pmax ceiling by S0~153 g/L). The only way to pull titer back down once S0 clears that threshold is pushing temperature above roughly 44--45 \textdegree{}C, where cell death starts destroying biomass faster than it can be replaced. This sweep is included as a code cell in `04_batch_ccd.ipynb`, so it's reproducible rather than just asserted here.
+But the real, verified finding for batch mode is a substrate (S0) threshold, not a temperature or pH optimum. Direct simulation - not the RSM surrogate, which can carry regression noise - shows that once S0 is above about 150 g/L (checked at T=30 \textdegree{}C, pH=5.0, X0=2.5 g/L), the model reaches the ethanol ceiling, Pmax = 73.55 g/L, within 48h regardless of T, pH, or X0. Sweeping T from 25 to 44 \textdegree{}C and pH from 4.0 to 6.0 at S0=173.5 g/L gives exactly 73.5500 g/L every time, and varying X0 from 0.5 to 2.5 g/L at fixed S0 changes the outcome by less than 1e-10 g/L. Below the S0 threshold, batch mode is genuinely substrate-limited and titer scales with S0 (P=59.2 g/L at S0=100 g/L, climbing to the Pmax ceiling by S0~150 g/L). The only way to pull titer back down once S0 clears that threshold is pushing temperature above roughly 44--45 \textdegree{}C, where cell death starts destroying biomass faster than it can be replaced. This sweep is included as a code cell in `04_batch_ccd.ipynb`, so it's reproducible rather than just asserted here.
 
-*Practical implication* Report batch mode's result as "reaches Pmax once S0 >= 153 g/L; T, pH, and X0 don't materially affect the outcome within the tested ranges, as long as T stays below ~44--45 \textdegree{}C." I'd avoid reporting a specific (T, pH) pair as "the batch optimum" - within the tested ranges, there isn't one; the response is tied across nearly the whole T/pH box once there's enough substrate.
+*Practical implication* Report batch mode's result as "reaches Pmax once S0 >= 150 g/L; T, pH, and X0 don't materially affect the outcome within the tested ranges, as long as T stays below ~44--45 \textdegree{}C." I'd avoid reporting a specific (T, pH) pair as "the batch optimum" - within the tested ranges, there isn't one; the response is tied across nearly the whole T/pH box once there's enough substrate.
 
 *To replace / validate* It's worth reconsidering whether the CCD's own response (P at fixed t=48h) is the right one to keep using for batch mode, given how little of the design box it can distinguish once S0 is sufficient. A shorter evaluation horizon, or a "time-to-Pmax" response, would likely surface more real structure in T, pH, and X0 than the current design can.
 
@@ -200,7 +212,7 @@ Fed-batch mode (framework Section 2.2) adds a time-varying feed F(t), so volume 
 
 *Value used* 1.0 L - an arbitrary bench-scale round number. No source fixes a reactor scale for this thesis.
 
-*Why held fixed, not a CCD factor* A V0 sweep at fixed F0 shows V0 moves the 48h ethanol titer substantially, from 74 to 96 g/L across V0 = 0.5--3.0 L, but entirely through the initial dilution rate D0 = F0/V0 - the same mechanism F0 already controls (halving V0 at fixed F0 produces almost exactly the response that doubling F0 at fixed V0 would). Including both F0 and V0 as separate CCD factors would just have them capturing the same effect twice, so I held V0 fixed and left it out of the CCD.
+*Why held fixed, not a CCD factor* V0 acts on the response entirely through the initial dilution rate D0 = F0/V0 - the same mechanism F0 already controls. The check is exact rather than approximate: halving V0 at fixed F0 gives the identical 48h titer to doubling F0 at fixed V0 (V0=0.5 L / F0=0.02 L/h and V0=1.0 L / F0=0.04 L/h both give P=70.650 g/L; V0=2.0 / F0=0.02 and V0=1.0 / F0=0.01 both give 72.495 g/L). Including both F0 and V0 as separate CCD factors would therefore have them capturing one effect twice, so I held V0 fixed and left it out of the CCD. Its standalone effect is in any case small, because `beta*X` is Levenspiel-gated (Section 8.5): P(48h) moves only from 70.65 to 72.78 g/L across V0 = 0.5--3.0 L, since every point in that sweep is already close to the Pmax ceiling.
 
 *To replace / validate* Set to whatever actual or intended reactor working volume gets used for any real fed-batch experiment or referenced industrial scale.
 
@@ -222,7 +234,7 @@ Fed-batch mode (framework Section 2.2) adds a time-varying feed F(t), so volume 
 
 **6.5 Observed: the baseline F0/Sfeed pairing over-feeds sugar relative to uptake**
 
-*What was found* Running the baseline fed-batch case (X0=1, S0=150, P0=0, V0=1.0 L, t=0--48h), substrate concentration S actually rises over the run, from 150 g/L to ~174 g/L, instead of depleting. That's because the feed delivers F0 $\times$ Sfeed = 0.02 L/h $\times$ 400 g/L = 8 g/h of new sugar mass, or 384 g over 48h - more than double the 150 g of sugar the tank started with (S0 $\times$ V0).
+*What was found* Running the baseline fed-batch case (X0=1, S0=150, P0=0, V0=1.0 L, t=0--48h), substrate concentration S never depletes the way batch mode's does. It *rises* for the first ~8h, from 150 g/L to a peak of 169.3 g/L at t=8.4h, while biomass is still small and consumption is slow; it then falls back to 133.4 g/L by t=48h as the culture grows into its substrate supply. That final concentration is below S0, but it does not indicate the sugar was consumed: working volume nearly doubles over the run (V=1.960 L at 48h), so the *mass* of sugar in the tank still climbs from 150 g to 133.4 $\times$ 1.960 = 262 g. The feed delivers F0 $\times$ Sfeed = 0.02 L/h $\times$ 400 g/L = 8 g/h of new sugar, or 384 g over 48h - more than double the 150 g the tank started with (S0 $\times$ V0) - and the culture only consumes part of it. Concentration falls while total sugar accumulates purely because volume is growing faster than concentration is being drawn down.
 
 *Why this isn't a bug* All the sanity checks pass: solver success, non-negativity, V non-decreasing, V matching its closed form V0+F0t. This is a real, physically correct consequence of the constant-F0 strategy and the specific F0/Sfeed values chosen - the culture simply can't consume sugar as fast as it's being delivered. It's a genuine illustration of why real fed-batch feed profiles get designed against the culture's uptake rate rather than picked as round numbers, and it directly motivated the F0 range I chose for the fed-batch CCD (Section 8.2), which spans from clearly under-feeding to clearly over-feeding.
 
@@ -262,7 +274,7 @@ Continuous mode (framework Section 2.3) feeds and removes broth at the same cons
 
 **7.5 Steady state and washout point**
 
-*What was found* At the baseline operating point (D=0.05 h$^{-1}$), the model reaches steady state by t~500h: X*=17.815 g/L, S*=322.875 g/L, P*=55.806 g/L. At that state, mu(S*,P*,T,pH) = 0.05331 h$^{-1}$, matching D + kd = 0.05 + 0.00334 = 0.05334 h$^{-1}$ to within numerical tolerance, which confirms the ODE correctly reduces to the steady-state relation mu* = D + kd (not the textbook mu* = D, since cell_death_on=True). A `washout_scan()` sweep of D from 0.01 to 0.25 h$^{-1}$ reproduces the classic hill-shaped washout curve: X* rises with D, peaks near D~0.05 h$^{-1}$, then collapses toward zero. The washout point at this baseline (T=T\_ref, pH=pH\_opt\_growth) lands at approximately D~0.155 h$^{-1}$, somewhat below the ~0.251 h$^{-1}$ best-case ceiling from 7.2, which is consistent with it.
+*What was found* At the baseline operating point (D=0.05 h$^{-1}$), the model reaches steady state by t~500h: X*=23.337 g/L, S*=298.950 g/L, P*=56.670 g/L. At that state, mu(S*,P*,T,pH) = 0.05334 h$^{-1}$, exactly matching D + kd = 0.05 + 0.00334 = 0.05334 h$^{-1}$, which confirms the ODE correctly reduces to the steady-state relation mu* = D + kd (not the textbook mu* = D, since cell_death_on=True). A `washout_scan()` sweep of D from 0.01 to 0.25 h$^{-1}$ reproduces the classic hill-shaped washout curve: X* rises with D, peaks near D~0.05 h$^{-1}$, then collapses toward zero. The washout point at this baseline (T=T\_ref, pH=pH\_opt\_growth) lands at approximately D~0.155 h$^{-1}$, somewhat below the ~0.251 h$^{-1}$ best-case ceiling from 7.2, which is consistent with it.
 
 *Caveat* `washout_scan()` integrates from a single fixed initial condition for every D tested, so it traces one branch of the steady-state map, not necessarily the full picture of all algebraic roots (the framework flags that two different S* values can give the same mu for one D).
 
@@ -280,17 +292,19 @@ The framework doc only works out CCD factor ranges for batch mode. Fed-batch has
 
 | Sweep | Range tested | Effect on P(48h) |
 |:--|:--|:--|
-| F0 (Sfeed=400 fixed) | 0.005--0.12 L/h | 98.88 down to 72.32 g/L - strong, well-behaved |
-| Sfeed (F0=0.02 fixed) | 100--700 g/L | 80.21 to 79.94 g/L - essentially flat |
-| Sfeed (F0=0.01 fixed) | 150--700 g/L | 90.49 to 90.11 g/L - essentially flat |
-| Sfeed (F0=0.05 fixed) | 150--700 g/L | 73.38 to 72.71 g/L - essentially flat |
-| V0 (F0=0.02, Sfeed=400 fixed) | 0.5--3.0 L | 74.04 to 96.11 g/L - strong, but redundant with F0 (Section 6.2) |
+| F0 (Sfeed=400 fixed) | 0.005--0.12 L/h | 72.93 down to 68.27 g/L - monotone, well-behaved, largest single-factor effect |
+| Sfeed (F0=0.01 fixed) | 150--700 g/L | 71.02 up to 72.50 g/L (peak at ~400), back to 72.35 - shallow |
+| Sfeed (F0=0.02 fixed) | 100--700 g/L | 65.25 up to 71.80 g/L (peak at ~300), back to 71.07 - shallow interior peak |
+| Sfeed (F0=0.05 fixed) | 150--700 g/L | 68.82 up to 70.71 g/L (peak at ~300), down to 67.03 - shallow, steepest decline of the three |
+| V0 (F0=0.02, Sfeed=400 fixed) | 0.5--3.0 L | 70.65 to 72.78 g/L - small, and redundant with F0 (Section 6.2) |
 
-F0 is clearly the dominant fed-batch-specific lever. Sfeed's individual effect is weak - once S gets pushed past the Andrews peak (S*~93 g/L, which nearly all tested Sfeed values do), more sugar mostly means more substrate inhibition rather than more product. I kept it in the design anyway, both to test for a genuine F0$\times$Sfeed interaction and because it's a real, independently adjustable process variable; a non-significant Sfeed coefficient would itself be a legitimate result.
+Every one of these sweeps is compressed into a few g/L below Pmax = 73.55 g/L, because `beta*X` is Levenspiel-gated (Section 8.5) and the baseline fed-batch case already runs close to the ceiling. The differences between factors are therefore differences in *shape*, not magnitude.
+
+F0 is still the dominant fed-batch-specific lever: its effect is the largest of the three, and it is monotone across the whole range tested, so the design can resolve it cleanly. Sfeed's own effect is shallow and non-monotone, with an interior peak around 300--400 g/L - once S is pushed past the Andrews peak (S*~93 g/L, which every tested Sfeed value does), more sugar means more substrate inhibition rather than more product, so the curve turns over. Note also that Sfeed's shape depends on F0: nearly flat at F0=0.01--0.02, but declining by ~2 g/L across the CCD's own 200--600 g/L range at F0=0.05. That F0-dependence is precisely the F0$\times$Sfeed interaction the CCD later finds significant (p=0.003, Section 8.6), and it is the reason a one-at-a-time sweep understates Sfeed: keeping it as a full CCD factor is what makes the interaction visible at all.
 
 **8.2 F0 range: 0.01--0.05 L/h**
 
-Center point 0.03 L/h, chosen from the F0 sweep in 8.1: the region where P(48h) is still visibly curving (98.88 down to ~73.46 g/L across F0=0.005--0.05), rather than the flatter region beyond F0~0.08 where the response has mostly saturated. The existing placeholder F0=0.02 (Section 6.3) sits inside this range, spanning from over-feeding (Section 6.5) toward mild under-feeding.
+Center point 0.03 L/h, chosen from the F0 sweep in 8.1: the region where P(48h) is still falling fastest per unit F0 (72.93 down to 70.25 g/L across F0=0.005--0.05, i.e. about -0.6 g/L per 0.01 L/h), rather than the flatter region beyond F0~0.08, where the same step costs only about -0.26 g/L. The existing placeholder F0=0.02 (Section 6.3) sits inside this range, spanning from over-feeding (Section 6.5) toward mild under-feeding.
 
 **8.3 Sfeed range: 200--600 g/L**
 
@@ -306,7 +320,7 @@ Matches the horizon used for the fed-batch sanity check and batch mode's own 0--
 
 **8.6 RSM fit results (`05_fedbatch_ccd.ipynb`)**
 
-All 28 design points ran successfully, with no substrate-floor issue (min S_final = 61.9 g/L) and a maximum observed `P_final` of 72.47 g/L, comfortably under Pmax throughout - fed-batch's own dilution term (`-D*P`) keeps titer below the ceiling across the whole design, unlike batch mode. The fitted second-order model gives R-squared=0.920, adjusted R-squared=0.833. `F0_coded` is the dominant main effect; `T_coded`, `pH_coded`, and `Sfeed_coded` are all significant, `I(T_coded**2)` is significant, and `T:F0`, `pH:F0`, and `F0:Sfeed` are the significant interactions.
+All 28 design points ran successfully, with no substrate-floor issue (min S_final = 33.3 g/L) and a maximum observed `P_final` of 72.47 g/L, comfortably under Pmax throughout - fed-batch's own dilution term (`-D*P`) keeps titer below the ceiling across the whole design, unlike batch mode. The fitted second-order model gives R-squared=0.920, adjusted R-squared=0.833. `F0_coded` is the dominant main effect; `pH_coded` and `Sfeed_coded` are also significant (`T_coded` is not, p=0.52), `I(T_coded**2)` is significant, and `T:pH`, `pH:F0`, and `F0:Sfeed` are the significant interactions (`T:F0` falls just short at p=0.067).
 
 *Predicted optimum* T=33.1 \textdegree{}C, pH=4.85, F0=0.0100 L/h (design lower bound), Sfeed=433.2 g/L; RSM-predicted P=77.2 g/L, mildly above Pmax, which is an extrapolation artifact of the quadratic surrogate near a design boundary (see Section 10). Verified directly against `run_fedbatch()`: 72.54 g/L, comfortably under Pmax.
 
@@ -340,21 +354,21 @@ Reuses the `washout_scan()` pattern: integrate to a long horizon (t~500--800h, i
 
 **9.6 RSM fit results (`06_continuous_ccd.ipynb`)**
 
-R-squared=0.955, adjusted R-squared=0.907 (with the washed-out point's Qp correctly recorded as 0). `D_coded` is the dominant main effect; `T_coded`'s main effect is significantly negative; `I(T_coded**2)` is close to but short of conventional significance (p=0.068); `pH:D` and `D:Sfeed` are the significant interactions.
+R-squared=0.955, adjusted R-squared=0.907 (with the washed-out point's Qp correctly recorded as 0). `D_coded` is the dominant main effect; `T_coded`'s main effect is significantly negative; `I(T_coded**2)` is close to but short of conventional significance (p=0.071); `pH:D` and `D:Sfeed` are the significant interactions.
 
-*Predicted optimum* The RSM's own fitted optimum lands at an interior T (35.6 \textdegree{}C) without needing a direct-simulation correction: T=33.4 \textdegree{}C, pH=4.31, D=0.050 h$^{-1}$ (design upper bound), Sfeed=200 g/L (design lower bound); predicted Qp=3.20 g/(L$\times$h). Verified directly: 3.13 g/(L$\times$h) at the RSM's own point.
+*Predicted optimum* The RSM's own fitted optimum lands at an interior T without needing a direct-simulation correction (unlike batch mode): T=33.4 \textdegree{}C, pH=4.31, D=0.050 h$^{-1}$ (design upper bound), Sfeed=200 g/L (design lower bound); predicted Qp=3.20 g/(L$\times$h). Verified directly against `run_continuous()` at that same point: 3.13 g/(L$\times$h). Optimizing the real simulator directly (`direct_optimum()`, no surrogate) lands nearby at T=35.6 \textdegree{}C, pH=4.999, D=0.050 h$^{-1}$, Sfeed=209.9 g/L, Qp=3.173 g/(L$\times$h) - a ~2 \textdegree{}C difference in T that costs under 1.5% in Qp, which is the plateau described below rather than a disagreement between the two methods.
 
-It's a genuinely broad, shallow plateau rather than one sharp point. Direct simulation across T=30--40 \textdegree{}C at the optimal pH/D/Sfeed stays within about 2% of peak Qp (3.11--3.17 g/(L$\times$h)); the true direct-optimum point is T=35.6 \textdegree{}C, pH=4.999, D=0.050 h$^{-1}$, Sfeed=209.9 g/L, Qp=3.173 g/(L$\times$h). Worth stating plainly as a finding: continuous mode's productivity isn't razor-sensitive to hitting one exact temperature. Anywhere from about 30 to 40 \textdegree{}C gets within about 2% of the best available productivity at this D and Sfeed, which is a realistic target for an actual fermenter, where controlling temperature to a fraction of a degree is neither practical nor economical.
+It's a genuinely broad, shallow plateau rather than one sharp point, which is why the two methods can differ by 2 \textdegree{}C without either being wrong. Direct simulation across T=30--40 \textdegree{}C at the optimal pH/D/Sfeed stays within about 2% of peak Qp (3.109--3.173 g/(L$\times$h)), and across the narrower T=33--39 \textdegree{}C band within about 1%. Worth stating plainly as a finding: continuous mode's productivity isn't razor-sensitive to hitting one exact temperature. Anywhere from about 30 to 40 \textdegree{}C gets within about 2% of the best available productivity at this D and Sfeed, which is a realistic target for an actual fermenter, where controlling temperature to a fraction of a degree is neither practical nor economical.
 
 *To replace / validate* Whether the D range should be narrowed to restore a "safe at every corner" guarantee, or left as-is with the one washed-out point reported as an informative boundary, is a genuine open decision for the thesis write-up.
 
 ## Section 10 --- Predicted Optimal Operating Points
 
-Fitting a response surface doesn't by itself tell you where its best point is - that's a separate step (canonical analysis plus constrained optimization), done here via a shared `find_optimum()` function in `rsm.py`, cross-checked with a `direct_optimum()` function that optimizes the real simulator directly, no quadratic surrogate involved. Both respect the CCD's own tested ranges; neither ever reports a "best combination" outside what was actually tested. Every optimum reported below is also verified by calling `run_batch`/`run_fedbatch`/`run_continuous` directly at that point, not just trusting the fitted surface.
+Fitting a response surface doesn't by itself tell me where its best point is - that's a separate step (canonical analysis plus constrained optimization), done here via a shared `find_optimum()` function in `rsm.py`, cross-checked with a `direct_optimum()` function that optimizes the real simulator directly, no quadratic surrogate involved. Both respect the CCD's own tested ranges; neither ever reports a "best combination" outside what was actually tested. Every optimum reported below is also verified by calling `run_batch`/`run_fedbatch`/`run_continuous` directly at that point, not just trusting the fitted surface.
 
 | Mode | Result | Verified titer/productivity |
 |:--|:--|:--|
-| Batch | Reaches Pmax once S0 >= 153 g/L (at T=30 \textdegree{}C, pH=5.0, X0=2.5 g/L); T (25--44 \textdegree{}C), pH (4.0--6.0), and X0 (0.5--2.5 g/L) do not materially affect the outcome once that threshold is cleared | 73.55 g/L (~Pmax) |
+| Batch | Reaches Pmax once S0 >= 150 g/L (at T=30 \textdegree{}C, pH=5.0, X0=2.5 g/L); T (25--44 \textdegree{}C), pH (4.0--6.0), and X0 (0.5--2.5 g/L) do not materially affect the outcome once that threshold is cleared | 73.55 g/L (~Pmax) |
 | Fed-batch | T=33.1 \textdegree{}C, pH=4.85, F0=0.0100 L/h (design lower bound), Sfeed=433.2 g/L | 72.54 g/L |
 | Continuous | Broad plateau, T~30--40 \textdegree{}C, pH~4.7--5.2, D=0.050 h$^{-1}$ (design upper bound), Sfeed~200--210 g/L (design lower bound) | 3.11--3.17 g/(L$\times$h) across the plateau |
 

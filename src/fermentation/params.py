@@ -59,11 +59,16 @@ params = {
 # ---------------------------------------------------------------------------
 # TOGGLES -- for later with/without sensitivity comparison
 # ---------------------------------------------------------------------------
-# cell_death_on=True in every mode: Ea_death is ~5x growth's own activation
-# energy, so death accelerates far faster than growth as T rises. With death
-# on, batch and fed-batch's fitted response surfaces develop real, negative
-# T^2 curvature and their predicted optima move off the design's 45 C upper
-# bound. See docs/assumptions_and_placeholders.pdf Section 4.
+# cell_death_on=True in every mode: Ea_death (177.7 kJ/mol) is ~5x growth's
+# own Ea_growth (34.61 kJ/mol), so death accelerates far faster than growth
+# as T rises. That's what makes the model turn over at high temperature
+# rather than improving indefinitely. It shows up differently per mode:
+# fed-batch gets a significant negative T^2 term and an interior optimum at
+# T=33.1 C; continuous gets a significantly negative T main effect and an
+# interior optimum near T=33-36 C; batch's fixed-48h response is saturated
+# at Pmax across most of its design box, so neither T nor T^2 is significant
+# there and temperature only bites above ~44 C. See
+# docs/assumptions_and_placeholders.pdf Section 4.
 toggles = {
     "maintenance_on": True,     # Pirt term in dS/dt
     "beta_on": True,            # non-growth-associated term in dP/dt

@@ -20,9 +20,9 @@ def arrhenius_factor(T, mu_max, Ea, T_ref):
     mu_max(T) = mu_max(T_ref) * exp( -Ea/R * (1/T - 1/T_ref) )
 
     This is the same physics as A*exp(-Ea/RT), just re-parameterized so
-    we don't have to separately fit the pre-exponential constant A --
-    mu_max at T_ref is *already* our fitted value (0.5086 h^-1 from
-    Zentou 2019), so we scale relative to it instead of solving for A.
+    I don't have to separately fit the pre-exponential constant A --
+    mu_max at T_ref is *already* my fitted value (0.5086 h^-1 from
+    Zentou 2019), so I scale relative to it instead of solving for A.
 
     Parameters
     ----------

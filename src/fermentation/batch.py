@@ -102,7 +102,7 @@ def run_batch(y0, t_span, p=None, tog=None, T=None, pH=None, t_eval=None,
     y0 : list [X0, S0, P0], initial conditions (g/L each)
     t_span : tuple (t0, tf), start/end time (h)
     p : dict, params.py's `params` dict (defaults to the module's own
-        values if not given -- lets you override for sensitivity runs
+        values if not given -- lets me override for sensitivity runs
         or later fitting without editing params.py)
     tog : dict, params.py's `toggles` dict (same default pattern)
     T : float, temperature (K) -- defaults to conditions["T"]

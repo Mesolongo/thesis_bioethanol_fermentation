@@ -4,7 +4,7 @@ fed-batch modes.
 
 Continuous mode: feed in and broth out at the same constant rate, so volume
 never changes (framework Section 2.3). State vector y = [X, S, P] -- no V,
-since it's held constant by definition. D = F/V is a single constant you
+since it's held constant by definition. D = F/V is a single constant I
 choose (an operating decision, not a fitted parameter), rather than a
 function of state the way D(t) was in fed-batch.
 

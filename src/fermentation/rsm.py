@@ -22,16 +22,16 @@ range:
     to check lack-of-fit against.
 
 alpha is the one number in this whole scheme that has more than one
-"correct" answer depending on what property you want:
+"correct" answer depending on what property I want:
   - alpha = 1 ("face-centered"): axial points sit exactly on the faces
     of the same box the factorial points define -- nothing in the
-    design ever goes outside the ranges you specified.
+    design ever goes outside the ranges I specified.
   - alpha = (2^k)**0.25 ("rotatable"): for k=4 factors this is exactly
     2.0 -- axial points sit twice as far from the center as the
     factorial corners, which gives the design uniform prediction
     variance in every direction from the center, a nice statistical
-    property when you're choosing a design to minimize how many
-    expensive physical runs you need.
+    property when I'm choosing a design to minimize how many
+    expensive physical runs I need.
 
 This project uses alpha=1 (face-centered) for all three modes, not just
 continuous. The reason isn't really about rotatability -- these are
@@ -69,7 +69,7 @@ def build_ccd(factor_ranges, alpha=1.0, n_center=4):
         Defaults to 1.0 (face-centered -- see module docstring for why
         this project uses that instead of a rotatable alpha).
     n_center : int, number of center-point replicates. Center points
-        are the only repeated runs in a CCD, so this is what lets you
+        are the only repeated runs in a CCD, so this is what lets me
         estimate pure error / test lack-of-fit later.
 
     Returns
@@ -213,7 +213,7 @@ def find_optimum(model, factor_names, n_restarts=60, seed=0):
         interaction (x:y) term included for each factor in factor_names --
         i.e. the standard formula used in each of this project's three
         CCD notebooks.
-    factor_names : list of str, factor names in the order you want them
+    factor_names : list of str, factor names in the order I want them
         returned (e.g. ["T", "pH", "S0", "X0"]) -- must match the
         "<factor>_coded" columns the model was fit on.
     n_restarts : int, number of random starting points (in addition to

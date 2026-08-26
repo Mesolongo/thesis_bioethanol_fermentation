@@ -10,9 +10,9 @@ covering batch, fed-batch, and continuous modes.
 thesis_bioethanol_fermentation/
 ├── docs/                     Reference material
 │   ├── Bioethanol_Fermentation_Kinetic_Framework-2.pdf   the math framework
-│   ├── batch_mode_coding_prompt.md                        batch coding-phase brief
-│   ├── rsm_ccd_coding_prompt.md                           RSM/CCD coding-phase brief (all 3 modes)
-│   └── assumptions_and_placeholders.pdf                   parameter assumptions/placeholders log
+│   ├── assumptions_and_placeholders.md                    parameter assumptions/placeholders log (source)
+│   ├── assumptions_and_placeholders.pdf                   same, rendered via scripts/build_docs_pdf.sh
+│   └── sensitivity_analyses.md                            supervisor-requested sensitivity analyses
 ├── src/fermentation/         Installable package - the actual model code
 │   ├── __init__.py
 │   ├── params.py             parameter dict, toggles, operating conditions
@@ -20,18 +20,20 @@ thesis_bioethanol_fermentation/
 │   ├── batch.py               batch-mode ODE system + solve_ivp wrapper
 │   ├── fedbatch.py            fed-batch ODE system
 │   ├── continuous.py          continuous ODE system + washout analysis
+│   ├── rsm.py                 CCD construction, design evaluation, optimum finding
 │   └── plotting.py           shared plotting / mass-balance-check helpers
 ├── notebooks/                 One notebook per fermentation mode / phase
-│   ├── 01_batch_model.ipynb
-│   ├── 02_fedbatch_model.ipynb
-│   ├── 03_continuous_model.ipynb
-│   └── 04_rsm_ccd_design.ipynb
-├── data/
-│   ├── raw/                   Any experimental/literature data as-received
-│   └── processed/             Cleaned data used for fitting/validation
+│   ├── 01_batch_model.ipynb        batch model + sanity check
+│   ├── 02_fedbatch_model.ipynb     fed-batch model + sanity check
+│   ├── 03_continuous_model.ipynb   continuous model, steady state, washout curve
+│   ├── 04_batch_ccd.ipynb          batch CCD/RSM + sensitivity + robustness checks
+│   ├── 05_fedbatch_ccd.ipynb       fed-batch CCD/RSM
+│   └── 06_continuous_ccd.ipynb     continuous CCD/RSM + cross-mode summary
 ├── results/
 │   ├── figures/                Generated plots
-│   └── tables/                 Generated tables (e.g. RSM/CCD outputs)
+│   └── tables/                 Generated tables (CCD designs, RSM coefficients)
+├── scripts/
+│   └── build_docs_pdf.sh           renders the markdown docs to PDF
 ├── tests/                      Unit tests for kinetics/ODE functions
 ├── requirements.txt
 └── .gitignore
@@ -46,8 +48,9 @@ thesis_bioethanol_fermentation/
 - Parameters are split in `params.py` into fixed (literature-sourced, with
   citation in a comment) vs. open/placeholder (alpha, beta, ms — no
   literature value yet), per the framework doc.
-- `toggles` in `params.py` let you turn maintenance and non-growth-associated
-  ethanol production on/off for the with/without sensitivity comparison.
+- `toggles` in `params.py` let me turn maintenance, non-growth-associated
+  ethanol production, and cell death on/off for the with/without sensitivity
+  comparison.
 
 ## Setup
 
@@ -65,4 +68,6 @@ pip install -r requirements.txt
 - [x] Batch mode: solve_ivp integration + sanity check
 - [x] Fed-batch mode
 - [x] Continuous mode
-- [ ] RSM / CCD design
+- [x] RSM / CCD design (all three modes: notebooks 04-06)
+- [x] Predicted optimum per mode, each verified against the real simulator
+- [ ] Fit `alpha`, `beta`, `ms` against real time-course data (currently placeholders)
