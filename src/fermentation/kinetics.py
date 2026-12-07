@@ -108,3 +108,73 @@ def mu(S, P, T, pH, p):
     f_P = levenspiel_factor(P, p["Pmax"], p["n"])
     f_pH = gaussian_pH_growth(pH, p["pH_opt_growth"], p["sigma_pH_growth"])
     return mu_T * f_S * f_P * f_pH
+
+
+# Stoichiometric (Gay-Lussac) maximum ethanol yield on hexose:
+# C6H12O6 -> 2 C2H5OH + 2 CO2, i.e. 2 * 46.07 / 180.16 = 0.511 g/g.
+Y_PS_THEORETICAL = 2 * 46.069 / 180.156
+
+
+def reaction_rates(X, S, P, T, pH, p, tog):
+    """
+    Volumetric reaction rates shared by the batch, fed-batch and continuous
+    models, so the three modes cannot drift apart. Returns rates only --
+    each reactor module adds its own feed/dilution terms on top.
+
+    Substrate is tied to ethanol formation by the ethanol yield Yps
+    (sugar basis: g ethanol per g of fermentable sugar consumed, as
+    reported by Zentou et al. 2019):
+
+      growth route      : forming 1 g of biomass consumes 1/Yxs g sugar and
+                          yields alpha g ethanol, with alpha = Yps/Yxs, so
+                          this route converts sugar to ethanol at Yps.
+      non-growth route  : beta*f_P*X g ethanol/(L.h), which consumes
+                          beta*f_P*X / Yps g sugar/(L.h) -- the same yield.
+      maintenance       : ms*X g sugar/(L.h), producing no ethanol.
+
+    Ethanol formed per gram of sugar consumed is therefore Yps at most
+    (0.431 g/g), and lower whenever maintenance is active -- always below
+    the 0.511 g/g stoichiometric limit. (The previous formulation used an
+    independent alpha = 2.0, i.e. alpha*Yxs = 0.572 g/g, and let the beta
+    route make ethanol without consuming sugar.)
+
+    The maintenance and non-growth terms have no substrate dependence of
+    their own, so both are switched off as sugar runs out, through a
+    smooth gate S/(S + K_gate) with K_gate = 0.1 g/L (params.py). A hard
+    on/off switch at S = 0 made the solver chatter once the non-growth
+    route started consuming sugar (fed-batch runs at low feed rate
+    stalled for minutes); the smooth gate is ~1 whenever S >> 0.1 g/L, so
+    results away from sugar exhaustion are unchanged. Both production
+    routes are throttled by the Levenspiel factor, so P cannot exceed Pmax.
+
+    Returns
+    -------
+    dict with
+        mu   : specific growth rate (1/h)
+        kd   : specific death rate (1/h)
+        r_X  : net biomass formation, (mu - kd) * X       g/(L.h)
+        r_S  : total sugar consumption (positive number)  g/(L.h)
+        r_P  : total ethanol formation                    g/(L.h)
+    """
+    growth_rate = mu(S, P, T, pH, p)
+    k_d = (arrhenius_factor(T, p["kd0"], p["Ea_death"], p["T_ref"])
+           if tog["cell_death_on"] else 0.0)
+
+    S_pos = max(S, 0.0)
+    gate = S_pos / (S_pos + p["K_gate"])
+    f_P = levenspiel_factor(P, p["Pmax"], p["n"])
+
+    r_P_growth = p["alpha"] * growth_rate * X
+    r_P_ng = p["beta"] * f_P * X * gate if tog["beta_on"] else 0.0
+    r_maint = p["ms"] * X * gate if tog["maintenance_on"] else 0.0
+
+    r_S = growth_rate * X / p["Yxs"] + r_P_ng / p["Yps"] + r_maint
+    r_P = r_P_growth + r_P_ng
+
+    return {
+        "mu": growth_rate,
+        "kd": k_d,
+        "r_X": (growth_rate - k_d) * X,
+        "r_S": r_S,
+        "r_P": r_P,
+    }

@@ -1,0 +1,13 @@
+mode,set,min Y_P/S consumed,max Y_P/S consumed,<= Y_P/S (0.431),<= stoichiometric (0.511)
+batch,CCD runs (28),0.3620419315957389,0.4116194123717933,True,True
+fedbatch,CCD runs (28),0.3605455920670838,0.3989759465555369,True,True
+continuous,CCD runs (28),0.28266405865421845,0.40297378341002066,True,True
+Batch,"baseline (30 C, pH 5, S0 150, X0 1)",0.3991362215340633,0.3991362215340633,True,True
+Batch,"max titre, direct search (T=41.18 C, pH=5, S0=200, X0=2.5)",0.3708777528916344,0.3708777528916344,True,True
+Batch,"40 C, pH 5, S0 200, X0 2.5 (full sugar use)",0.36773031522262645,0.36773031522262645,True,True
+Fed-batch,"baseline (30 C, pH 5, F0 0.02, Sfeed 400)",0.36178948878757256,0.36178948878757256,True,True
+Fed-batch,"max titre (T=32.94 C, pH=5, F0=0.01, Sfeed=600)",0.3558339284648233,0.3558339284648233,True,True
+Fed-batch,"max ethanol mass (T=34.04 C, pH=5, F0=0.05, Sfeed=342.2)",0.3691982990988775,0.3691982990988775,True,True
+Fed-batch,"max mass with >= 95% sugar use (T 32.9 C, pH 5.0, F0 0.05, Sfeed 200)",0.36826866713782225,0.36826866713782225,True,True
+Continuous,"baseline (30 C, pH 5, D 0.05, Sfeed 400)",0.3787786280305484,0.3787786280305484,True,True
+Continuous,"max Qp within bounds, direct search (T=35.63 C, pH=4.999, D=0.05, Sfeed=258.4)",0.3830477850125498,0.3830477850125498,True,True

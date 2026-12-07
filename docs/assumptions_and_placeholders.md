@@ -2,7 +2,7 @@
 title: "Parameter Assumptions \\& Decisions Log"
 subtitle: "Bioethanol Fermentation Kinetic Model --- accompanies src/fermentation/params.py"
 author: ""
-date: "2026-08-10"
+date: "2026-08-10, revised 2026-12-07"
 geometry: margin=2.5cm
 fontsize: 10pt
 mainfont: "Latin Modern Roman"
@@ -20,6 +20,18 @@ This log keeps parameter values that come from published sources separate from v
 Sections 1 and 2 are the core split for batch mode: literature-sourced values with their citations, then placeholder values with the reasoning behind each choice and what it would take to replace it. Sections 3 to 5 cover the pH formulation, the model toggles, and batch mode's own CCD/RSM results (5.1). Section 6 covers what fed-batch mode adds. Section 7 covers what continuous mode adds. Section 8 covers fed-batch's RSM/CCD design and results (8.6), and Section 9 does the same for continuous mode (9.6). Section 10 pulls together the predicted best operating point for each mode. Section 11 lists what's still open - what's still a placeholder, and what it would take to replace each one with real data.
 
 The four sensitivity analyses requested at supervisor review are reproduced in full in `docs/sensitivity_analyses.md`, which collects them in one place; Sections 5.2--5.5 below carry the same results inline, alongside the parameter entries they bear on.
+
+## Revision --- December 2026 (supersedes the numerical results in Sections 5, 8, 9 and 10)
+
+Five major revision points from supervisor review (Dr. Nihal) changed the model and the analysis. Where this section disagrees with a number further down, this section and notebooks 01--07 are current; Sections 5--9 below are kept as the record of the earlier analysis, and Section 10 has been replaced.
+
+**1. Ethanol yield made consistent with sugar consumption.** The earlier growth-associated yield, alpha $\times$ Yxs = 2.0 $\times$ 0.286 = 0.572 g/g, exceeded the stoichiometric glucose-to-ethanol maximum of 0.511 g/g, and the non-growth-associated term beta$\times$X produced ethanol without consuming sugar (at S0 = 100 g/L the batch model gave 59.15 g/L, at least 0.592 g/g; the continuous baseline gave 0.561 g/g). Now (`kinetics.reaction_rates()`): alpha = Yps/Yxs = 0.431/0.286 = 1.507 g-P/g-X (derived, no longer a placeholder), and the non-growth route consumes beta$\times$f\_P$\times$X/Yps of sugar. Every gram of ethanol therefore consumes 1/Yps g of sugar, and ethanol per gram of sugar *consumed* (the sugar basis used throughout) is at most Yps = 0.431 g/g, lower when maintenance is active. A yield check is reported for every run of every mode (notebook 07, `results/tables/yield_check_all_modes.csv`): 0.28--0.41 g/g, all below 0.431.
+
+**2. Smooth substrate gate.** Once the non-growth route consumes sugar, the hard on/off switch at S = 0 made the solver chatter (fed-batch runs at low feed rate stalled for minutes). Maintenance and non-growth ethanol are now multiplied by S/(S + K\_gate) with K\_gate = 0.1 g/L, a numerical device, not a kinetic parameter; results away from sugar exhaustion are unchanged.
+
+**3. Temperature range 30--42 \textdegree{}C.** All three CCDs now span 30--42 \textdegree{}C, the range over which the temperature parameters (Ea\_growth, Ea\_death; Phisalaphong et al. 2006) were measured and at every point of which *S. cerevisiae* was fermented in that study. With the corrected model, the 25--45 \textdegree{}C design placed the batch RSM candidate at 43.4 \textdegree{}C, a temperature lethal to ordinary *S. cerevisiae*, while the direct simulator search stayed at 41.2 \textdegree{}C. The rule (no extrapolation of the temperature kinetics in either direction) was set from the data range, and the 25--45 \textdegree{}C designs are rerun in notebooks 04--06 as sensitivity analyses and reported in full.
+
+**4. Results as ranges and within bounds; efficiency defined; surrogate validated out of sample.** Batch: combinations reaching a 70 g/L target (about 95% of Pmax) are reported with time to target and residual sugar. Fed-batch: ethanol mass at harvest, yield on sugar consumed and residual sugar are reported with the titre, and the optimum is searched for each. Continuous: the best productivity is reported as the best found within the stated bounds, with the productivity/washout map and the margin to washout. The quadratic surrogates are checked against the simulator at new settings, and factor effects are read from coefficient sizes, response plots and sensitivity analyses, not p-values (identical centre runs, zero pure error).
 
 ## Section 1 --- Literature-Sourced Parameters
 
@@ -65,19 +77,19 @@ Resulting kd(T) at a few reference points: kd(25 \textdegree{}C) = 0.00102 h$^{-
 
 *To replace / validate* This is a better-anchored placeholder than most, but it's still not a literature measurement - the framework itself says kd's base rate is "not directly tabulated." Real viability-loss data, or a published base death rate for S. cerevisiae under comparable conditions, would supersede this. Every titer/productivity number in this document should be read as consistent with the framework's own stated ranges, not as independently validated against outside data.
 
-**2.3 alpha = 2.0 g-P/g-X (Luedeking--Piret growth-associated)**
+**2.3 alpha = Yps/Yxs = 1.507 g-P/g-X (Luedeking--Piret growth-associated) --- DERIVED (revised Dec 2026)**
 
-*Value used* 2.0 g ethanol produced per g biomass formed.
+*Value used* alpha = 0.431/0.286 = 1.507 g ethanol per g biomass formed.
 
-*Why* No numeric source for this one. The framework's general parameter table cites a typical range of 2--5, and I used the low end to keep the baseline model from over-predicting titer before any real fitting has happened.
+*Why* Earlier this was an independent placeholder (2.0, the low end of the framework's 2--5 range). That made the growth-associated ethanol yield alpha $\times$ Yxs = 0.572 g/g, above the 0.511 g/g stoichiometric maximum. Since forming 1 g of biomass consumes 1/Yxs g of sugar in the model, setting alpha = Yps/Yxs makes the growth route convert sugar to ethanol at exactly the literature ethanol yield Yps = 0.431 g/g (Zentou et al. 2019, the same source and experiments as Yxs). alpha is therefore no longer a free parameter; `params.with_yield()` keeps it consistent when Yps or Yxs is varied in sensitivity runs.
 
-*To replace / validate* Fit against batch time-course data, with ethanol and biomass measured together. alpha and Yps aren't independent in practice, so they should be fitted jointly rather than one at a time.
+*To replace / validate* Fit Yps and Yxs (and with them alpha) jointly from batch time-course data. Note that Yxs and Yps are apparent yields from molasses fermentations; no elemental (carbon) balance is imposed.
 
 **2.4 beta = 0.05 g-P/(g-X$\times$h) (non-growth-associated)**
 
 *Value used* 0.05 g ethanol per g biomass per hour.
 
-*Why* Again, no numeric source - the framework only describes this term qualitatively, as "small but non-zero, strain-dependent." I picked a value small enough that it doesn't dominate the growth-associated term, but large enough to keep ethanol production going once growth has stopped, which is the whole point of the term. In the ODEs, `beta*X` is gated both by `S > 0.0` (no substrate, no production) and by the same Levenspiel P-inhibition factor, `levenspiel_factor(P, Pmax, n)`, that already throttles the growth-associated `alpha*mu*X` term to zero as P approaches Pmax. Physically, Pmax is the ethanol concentration at which the cell's overall metabolism shuts down, not just a growth-specific ceiling, so both production routes need to be capped together.
+*Why* Again, no numeric source - the framework only describes this term qualitatively, as "small but non-zero, strain-dependent." I picked a value small enough that it doesn't dominate the growth-associated term, but large enough to keep ethanol production going once growth has stopped, which is the whole point of the term. Since the December 2026 revision this route consumes sugar at beta$\times$f\_P$\times$X/Yps, i.e. at the same yield Yps as the growth route, instead of producing ethanol from nothing. In the ODEs, `beta*X` is switched off smoothly as sugar runs out (S/(S + K\_gate), K\_gate = 0.1 g/L) and throttled by the same Levenspiel P-inhibition factor, `levenspiel_factor(P, Pmax, n)`, that already throttles the growth-associated `alpha*mu*X` term to zero as P approaches Pmax. Physically, Pmax is the ethanol concentration at which the cell's overall metabolism shuts down, not just a growth-specific ceiling, so both production routes need to be capped together.
 
 *To replace / validate* Fit from data, focusing on the post-growth part of the curve where beta is the only production route left. Keep an eye on this parameter in the beta_on with/without sensitivity comparison - if toggling it barely moves the final titer, the magnitude is too small to matter and needs revisiting.
 
@@ -85,7 +97,7 @@ Resulting kd(T) at a few reference points: kd(25 \textdegree{}C) = 0.00102 h$^{-
 
 *Value used* 0.03 g substrate per g biomass per hour.
 
-*Why* Phisalaphong et al. 2006 confirms this term exists and is roughly temperature-stable, but only shows it graphically - no tabulated value. I used the midpoint of the framework's 0.02--0.04 reference range. `ms*X` is gated by `S > 0.0` in the ODEs, since it has no substrate-dependence of its own and would otherwise keep draining S below zero after substrate is actually gone.
+*Why* Phisalaphong et al. 2006 confirms this term exists and is roughly temperature-stable, but only shows it graphically - no tabulated value. I used the midpoint of the framework's 0.02--0.04 reference range. `ms*X` is switched off smoothly as sugar runs out (S/(S + K\_gate), K\_gate = 0.1 g/L) in the ODEs, since it has no substrate-dependence of its own and would otherwise keep draining S below zero after substrate is actually gone.
 
 *To replace / validate* Digitize the Phisalaphong graph to get a real number, or fit from the maintenance phase of batch data (late-stage substrate consumption once growth has stopped). Cross-check against the maintenance_on toggle comparison.
 
@@ -362,21 +374,15 @@ It's a genuinely broad, shallow plateau rather than one sharp point, which is wh
 
 *To replace / validate* Whether the D range should be narrowed to restore a "safe at every corner" guarantee, or left as-is with the one washed-out point reported as an informative boundary, is a genuine open decision for the thesis write-up.
 
-## Section 10 --- Predicted Optimal Operating Points
+## Section 10 --- Predicted Optimal Operating Points (revised December 2026)
 
-Fitting a response surface doesn't by itself tell me where its best point is - that's a separate step (canonical analysis plus constrained optimization), done here via a shared `find_optimum()` function in `rsm.py`, cross-checked with a `direct_optimum()` function that optimizes the real simulator directly, no quadratic surrogate involved. Both respect the CCD's own tested ranges; neither ever reports a "best combination" outside what was actually tested. Every optimum reported below is also verified by calling `run_batch`/`run_fedbatch`/`run_continuous` directly at that point, not just trusting the fitted surface.
+Yield-corrected model, temperature range 30--42 \textdegree{}C. All values are simulator results; the quadratic surrogates' own candidates are given for comparison in notebook 07 (`results/tables/surrogate_vs_direct_all_modes.csv`).
 
-| Mode | Result | Verified titer/productivity |
+| Mode | Result | Simulated response |
 |:--|:--|:--|
-| Batch | Reaches Pmax once S0 >= 150 g/L (at T=30 \textdegree{}C, pH=5.0, X0=2.5 g/L); T (25--44 \textdegree{}C), pH (4.0--6.0), and X0 (0.5--2.5 g/L) do not materially affect the outcome once that threshold is cleared | 73.55 g/L (~Pmax) |
-| Fed-batch | T=33.1 \textdegree{}C, pH=4.85, F0=0.0100 L/h (design lower bound), Sfeed=433.2 g/L | 72.54 g/L |
-| Continuous | Broad plateau, T~30--40 \textdegree{}C, pH~4.7--5.2, D=0.050 h$^{-1}$ (design upper bound), Sfeed~200--210 g/L (design lower bound) | 3.11--3.17 g/(L$\times$h) across the plateau |
-
-Batch mode's result is reported as a threshold rather than a (T, pH) point for a specific reason. A quadratic RSM fit to batch's CCD data does report a specific argmax (T=25.0 \textdegree{}C, pH=4.00, S0=173.5 g/L, X0=2.5 g/L, predicted P=76.2 g/L), but no literature source identifies 25 \textdegree{}C as an optimal fermentation temperature, which is what prompted a closer look. Checking directly against the real simulator at that point's own S0/X0 shows why: P_final is exactly 73.5500 g/L for every T from 25 to 44 \textdegree{}C and every pH from 4.0 to 6.0. That's a complete tie, not a shallow preference, and X0 has no measurable effect either. The RSM's reported T=25 \textdegree{}C turns out to be an arbitrary pick from a region where the real response is completely flat, not a genuine finding. The verification sweep (T, pH, S0, and X0, at the reported optimum and at the S0 threshold) is included as a code cell in `04_batch_ccd.ipynb`.
-
-Fed-batch and continuous mode agree with each other reasonably well: fed-batch's T=33.1 \textdegree{}C and continuous's T~30--40 \textdegree{}C plateau both sit inside the framework's own literature review (Phisalaphong et al. 2006: cane-molasses mu\_max measured up to about 42 \textdegree{}C, abrupt death onset "around 38--40 \textdegree{}C"). Fed-batch shows genuine, verified sensitivity to T and pH within its design box - unlike batch, they aren't tied - so its reported point is a real optimum, not an arbitrary pick.
-
-*To replace / validate* Fed-batch's `F0` and continuous's `D`/`Sfeed` boundary results suggest those ranges might be worth extending in a follow-up study. Batch's near-total Pmax saturation across the design also means the current 25--45 \textdegree{}C / pH 4--7 / S0 100--200 / X0 0.5--2.5 box is wider than it needs to be to distinguish good operating points from each other, for the fixed-time response (P at t=48h) at least - time-to-ceiling (Section 5.2) already surfaces the real structure this response can't, and finds a genuine optimum near T=41 \textdegree{}C. `kd0` (Section 2.2) remains anchored to the framework's own stated range rather than a direct measurement, and every number in this document should be read the same way: consistent with the framework's own stated ranges, not independently validated against outside experimental data.
+| Batch | A range, not a point: 2064 of 5005 tested combinations reach 70 g/L within 48 h, all with S0 $\geq$ 180 g/L. Fastest: T = 40--42 \textdegree{}C, X0 = 2.5 g/L, S0 = 190--200 g/L, pH 4.5--5.5 (14.6--15.3 h). In the fixed-condition sweep (pH 5, S0 = 200, X0 = 2.5), 42 \textdegree{}C is the fastest point (14.59 h), 41--41.5 \textdegree{}C within 0.2 h, 40 \textdegree{}C within 0.5 h; above 40 \textdegree{}C the dying culture leaves sugar unconverted (4.5 g/L at 42 \textdegree{}C) | Direct search 41.2 \textdegree{}C, pH 5.0, S0 = 200, X0 = 2.5: 73.55 g/L |
+| Fed-batch | Depends on the objective. Max titre: 32.9 \textdegree{}C, pH 5.0, F0 = 0.01 L/h, Sfeed = 600 g/L. Max ethanol mass: F0 = 0.05 L/h, Sfeed = 342 g/L (241 g). Max mass with $\geq$ 95% sugar use: F0 = 0.05, Sfeed = 200 g/L (222 g at 65.2 g/L) | 72.54 g/L; 107 g ethanol; 92 g/L sugar left |
+| Continuous | 35.6 \textdegree{}C, pH 5.0, D = 0.05 h$^{-1}$ (upper bound), Sfeed = 258 g/L: best found by direct search within the stated bounds. Washout at the candidate's conditions at D = 0.239 h$^{-1}$ (margin 0.189 h$^{-1}$). The bound is retained because washout falls to 0.0715 h$^{-1}$ at 30 \textdegree{}C, pH 7, Sfeed = 600 g/L | 3.17 g/(L$\times$h) |
 
 ## Section 11 --- Open Items
 
@@ -386,7 +392,7 @@ Everything in this section is a placeholder or a scope decision. The scope/desig
 
 - `T_ref` (Section 2.1) - exact temperature at which mu_max was measured (Zentou et al. 2019).
 - `kd0` (Section 2.2) - base cell-death rate; currently anchored to the framework's own stated kd range, not a direct measurement. Its value at the CCD's 45 \textdegree{}C upper bound is an Arrhenius extrapolation past Phisalaphong et al. 2006's actually-measured 30--42 \textdegree{}C range (Section 2.1 caveat); Section 5.5 confirms this extrapolation doesn't change any reported batch-mode conclusion.
-- `alpha`, `beta`, `ms` (Sections 2.3--2.5) - all three would ideally be fitted jointly from batch time-course data (biomass, substrate, ethanol measured together) rather than left as physically-reasonable placeholders. A one-at-a-time sensitivity sweep has now been run in place of fitting (Section 5.4): final titer is insensitive to all three, but time-to-ceiling is sensitive to alpha in particular (~21% swing across its stated range). Until time-course data is available, these stay labelled as assumptions, not calibrated parameters, per the supervisor's guidance.
+- `beta`, `ms` (Sections 2.4--2.5), and `Yps`/`Yxs`, which now fix alpha (Section 2.3) - would ideally be fitted jointly from batch time-course data (biomass, substrate, ethanol measured together) rather than left as physically-reasonable placeholders. A one-at-a-time sensitivity sweep has now been run in place of fitting (Section 5.4): with the yield-corrected model, Yps (0.40--0.47), beta and ms change the S0 = 200 g/L batch titre by at most 1.5 g/L and the time to 70 g/L by at most 1.9 h (notebook 04, Section 7.2). Until time-course data is available, these stay labelled as assumptions, not calibrated parameters, per the supervisor's guidance.
 - `sigma_pH_growth`, `sigma_pH_ethanol` (Section 3) - both currently set from the midpoint of a stated plausible range, not fitted.
 - `V0`, `F0`, `Sfeed` (Sections 6.2--6.4, 7.2--7.3) - all operating-choice placeholders; would be set to an actual reactor scale and feed protocol once one is defined. The current F0/Sfeed pairing over-feeds sugar relative to uptake (Section 6.5) and shouldn't be read as a validated operating point.
 

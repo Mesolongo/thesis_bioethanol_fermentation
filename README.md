@@ -21,14 +21,19 @@ thesis_bioethanol_fermentation/
 │   ├── fedbatch.py            fed-batch ODE system
 │   ├── continuous.py          continuous ODE system + washout analysis
 │   ├── rsm.py                 CCD construction, design evaluation, optimum finding
+│   ├── analysis.py            common metrics (titre, ethanol mass, yield on sugar consumed,
+│   │                          residual sugar, productivity), steady state, washout, validation
+│   ├── ccd_study.py           one CCD/RSM study per mode: fit, candidate, direct search,
+│   │                          out-of-sample validation (used by notebooks 04-07)
 │   └── plotting.py           shared plotting / mass-balance-check helpers
 ├── notebooks/                 One notebook per fermentation mode / phase
 │   ├── 01_batch_model.ipynb        batch model + sanity check
 │   ├── 02_fedbatch_model.ipynb     fed-batch model + sanity check
 │   ├── 03_continuous_model.ipynb   continuous model, steady state, washout curve
-│   ├── 04_batch_ccd.ipynb          batch CCD/RSM + sensitivity + robustness checks
-│   ├── 05_fedbatch_ccd.ipynb       fed-batch CCD/RSM
-│   └── 06_continuous_ccd.ipynb     continuous CCD/RSM + cross-mode summary
+│   ├── 04_batch_ccd.ipynb          batch CCD/RSM + target-titre map + sensitivity
+│   ├── 05_fedbatch_ccd.ipynb       fed-batch CCD/RSM + harvest metrics by objective
+│   ├── 06_continuous_ccd.ipynb     continuous CCD/RSM + washout map and margin
+│   └── 07_cross_mode_summary.ipynb common metrics, yield checks, surrogate validation
 ├── results/
 │   ├── figures/                Generated plots
 │   └── tables/                 Generated tables (CCD designs, RSM coefficients)
@@ -46,8 +51,14 @@ thesis_bioethanol_fermentation/
   same `mu()` and ODE functions are reused across batch/fed-batch/continuous
   and across notebooks without copy-paste drift.
 - Parameters are split in `params.py` into fixed (literature-sourced, with
-  citation in a comment) vs. open/placeholder (alpha, beta, ms — no
-  literature value yet), per the framework doc.
+  citation in a comment) vs. open/placeholder (beta, ms — no literature
+  value yet), per the framework doc. alpha is derived as Yps/Yxs so that
+  ethanol per gram of sugar consumed never exceeds Yps = 0.431 g/g
+  (below the 0.511 g/g stoichiometric maximum); the rate terms shared by
+  all three modes are in `kinetics.reaction_rates()`.
+- All CCDs use T = 30-42 C, the range over which the temperature
+  parameters were measured; the earlier 25-45 C designs are rerun in each
+  notebook as a sensitivity analysis.
 - `toggles` in `params.py` let me turn maintenance, non-growth-associated
   ethanol production, and cell death on/off for the with/without sensitivity
   comparison.
@@ -70,4 +81,5 @@ pip install -r requirements.txt
 - [x] Continuous mode
 - [x] RSM / CCD design (all three modes: notebooks 04-06)
 - [x] Predicted optimum per mode, each verified against the real simulator
-- [ ] Fit `alpha`, `beta`, `ms` against real time-course data (currently placeholders)
+- [x] Yield-consistent ethanol formation, common metrics, washout map, out-of-sample surrogate validation (Dec 2026 revision)
+- [ ] Fit `Yps`/`Yxs` (and so alpha), `beta`, `ms` against real time-course data (currently literature/placeholder values)

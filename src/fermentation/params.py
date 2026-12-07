@@ -37,9 +37,14 @@ params = {
     "pH_opt_ethanol": 5.5,     # center, peaked factor
     "sigma_pH_ethanol": 0.7,   # narrower -> real sensitivity
 
-    # Yield coefficients (Zentou et al., 2019, Andrews model)
+    # Yield coefficients (Zentou et al., 2019, Andrews model). Sugar basis:
+    # g per g of fermentable sugar CONSUMED (not per g initially supplied).
     "Yxs": 0.286,          # g biomass / g substrate
-    "Yps": 0.431,          # g ethanol / g substrate
+    "Yps": 0.431,          # g ethanol / g substrate -- now used: ties every
+                            # gram of ethanol formed to 1/Yps g of sugar
+                            # consumed (kinetics.reaction_rates), so the
+                            # model's ethanol yield can never exceed 0.431 g/g
+                            # (< 0.511 g/g stoichiometric maximum)
 
     # Cell death (Arrhenius-scaled). kd0 is anchored to the framework's own
     # stated typical range for kd (0.001-0.05 h^-1) via the already-cited
@@ -51,10 +56,33 @@ params = {
     # OPEN / FREE PARAMETERS -- no literature-backed number yet.
     # Left as clearly-labeled placeholders per the framework doc.
     # -----------------------------------------------------------------
-    "alpha": 2.0,   # PLACEHOLDER, g-P/g-X, Luedeking-Piret growth-associated
     "beta": 0.05,   # PLACEHOLDER, g-P/(g-X.h), non-growth-associated
     "ms": 0.03,     # PLACEHOLDER, g-S/(g-X.h), Pirt maintenance constant
+
+    # NUMERICAL, not kinetic: half-saturation of the smooth gate S/(S+K_gate)
+    # that switches maintenance and non-growth ethanol off as sugar runs
+    # out (replaces a hard S > 0 switch that made the solver chatter).
+    "K_gate": 0.1,  # g/L
 }
+
+# DERIVED, not free: Luedeking-Piret growth-associated coefficient, g-P/g-X.
+# alpha = Yps/Yxs = 1.507 makes the growth route convert sugar to ethanol at
+# exactly Yps. The earlier placeholder alpha = 2.0 gave alpha*Yxs = 0.572 g/g,
+# above the 0.511 g/g stoichiometric maximum. Use with_yield() to change Yps
+# (or Yxs) so alpha stays consistent.
+params["alpha"] = params["Yps"] / params["Yxs"]
+
+
+def with_yield(p, Yps=None, Yxs=None):
+    """Copy of parameter dict p with Yps and/or Yxs changed and alpha
+    re-derived as Yps/Yxs, so the yield constraint keeps holding."""
+    q = dict(p)
+    if Yps is not None:
+        q["Yps"] = Yps
+    if Yxs is not None:
+        q["Yxs"] = Yxs
+    q["alpha"] = q["Yps"] / q["Yxs"]
+    return q
 
 # ---------------------------------------------------------------------------
 # TOGGLES -- for later with/without sensitivity comparison

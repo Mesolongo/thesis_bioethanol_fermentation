@@ -11,10 +11,9 @@ function of state the way D(t) was in fed-batch.
 mu() itself is untouched, same as fed-batch: growth kinetics don't know or
 care how the tank is operated.
 
-At steady state (d/dt = 0 for all three equations), the system reduces to
-mu(S*, P*, ...) = D -- the defining idea of continuous fermentation: D is
-chosen, and the reactor's own kinetics determine what S* and P* must be to
-match it. This module builds the full time-dependent ODE (not a
+At a positive-biomass steady state, the biomass balance requires
+mu(S*, P*, ...) = D + k_d, where k_d is zero if cell death is disabled.
+This module builds the full time-dependent ODE (not a
 steady-state-only solver) so the *approach* to that steady state, and
 whether it's reached at all, is visible -- which is exactly what's needed
 to see washout happen rather than just knowing it exists.
@@ -23,7 +22,7 @@ to see washout happen rather than just knowing it exists.
 import numpy as np
 from scipy.integrate import solve_ivp
 
-from .kinetics import mu, arrhenius_factor, levenspiel_factor
+from .kinetics import reaction_rates
 from .params import (
     params as default_params,
     continuous_toggles as default_toggles,
@@ -43,9 +42,7 @@ def continuous_odes(t, y, p, tog, T, pH, D, Sfeed):
         Sfeed are both constants here, unlike fed-batch's F(t))
     y : array-like [X, S, P]
     p : dict, params.py's `params` dict
-    tog : dict, toggles -- defaults to `continuous_toggles`, which has
-        cell_death_on=True unlike batch/fed-batch's default of False (see
-        params.py and docs/assumptions_and_placeholders.pdf for why)
+    tog : dict, model switches passed by the caller
     T : float, temperature (K), held constant this run
     pH : float, held constant this run
     D : float, dilution rate F/V (h^-1) -- must stay below the washout
@@ -58,31 +55,18 @@ def continuous_odes(t, y, p, tog, T, pH, D, Sfeed):
     """
     X, S, P = y
 
-    growth_rate = mu(S, P, T, pH, p)
-
-    if tog["cell_death_on"]:
-        k_d = arrhenius_factor(T, p["kd0"], p["Ea_death"], p["T_ref"])
-    else:
-        k_d = 0.0
+    # Shared rate terms (see kinetics.reaction_rates and batch.py).
+    r = reaction_rates(X, S, P, T, pH, p, tog)
 
     # --- dX/dt: growth minus cell death minus washout ------------------
-    dXdt = growth_rate * X - k_d * X - D * X
+    dXdt = r["r_X"] - D * X
 
-    # --- dS/dt: feed in/out (net) minus consumption for growth, minus
-    # maintenance. Framework Section 2.3: dS/dt = D*(Sfeed - S) -
-    # (1/Yxs)*mu*X - ms*X
-    # maintenance gated by S > 0.0, same reasoning as batch.py/fedbatch.py.
-    maintenance = p["ms"] * X if (tog["maintenance_on"] and S > 0.0) else 0.0
-    dSdt = D * (Sfeed - S) - (1.0 / p["Yxs"]) * growth_rate * X - maintenance
+    # --- dS/dt: feed in/out (net) minus consumption --------------------
+    dSdt = D * (Sfeed - S) - r["r_S"]
 
-    # --- dP/dt: growth-associated + non-growth-associated, minus outflow
+    # --- dP/dt: formation minus outflow --------------------------------
     # No ethanol arrives with the feed, same reasoning as fed-batch.
-    # beta_term gated by S > 0.0, same reasoning as batch.py/fedbatch.py,
-    # AND by the Levenspiel P-inhibition factor so it tapers to zero as
-    # P -> Pmax, same reasoning as batch.py.
-    f_P = levenspiel_factor(P, p["Pmax"], p["n"])
-    beta_term = p["beta"] * X * f_P if (tog["beta_on"] and S > 0.0) else 0.0
-    dPdt = p["alpha"] * growth_rate * X + beta_term - D * P
+    dPdt = r["r_P"] - D * P
 
     return [dXdt, dSdt, dPdt]
 
@@ -101,7 +85,7 @@ def run_continuous(y0, t_span, p=None, tog=None, T=None, pH=None,
         state -- a few hundred hours, not tens.
     p : dict, params.py's `params` dict (defaults to module's own values)
     tog : dict, toggles -- defaults to `continuous_toggles`
-        (cell_death_on=True by default, unlike batch/fed-batch)
+        (cell_death_on=True by default, as in batch and fed-batch)
     T : float, temperature (K) -- defaults to conditions["T"]
     pH : float -- defaults to conditions["pH"]
     D : float, dilution rate (h^-1) -- defaults to

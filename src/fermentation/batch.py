@@ -6,15 +6,15 @@ Section 2.1). State vector y = [X, S, P]:
     X : biomass concentration (g/L)
     S : substrate concentration (g/L)
     P : ethanol concentration (g/L)
-t in hours. T and pH are held constant for a given batch run (that's
-what makes it "batch" rather than a controlled/fed process) and are
-passed in as fixed arguments alongside the state vector.
+t is in hours. T and pH are held constant within each run and are
+passed as fixed arguments alongside the state vector. Cell death is
+enabled by default.
 """
 
 import numpy as np
 from scipy.integrate import solve_ivp
 
-from .kinetics import mu, arrhenius_factor, levenspiel_factor
+from .kinetics import reaction_rates
 from .params import params as default_params, toggles as default_toggles, conditions as default_conditions
 
 
@@ -40,54 +40,20 @@ def batch_odes(t, y, p, tog, T, pH):
     """
     X, S, P = y
 
-    growth_rate = mu(S, P, T, pH, p)
+    # Growth, death, sugar consumption and ethanol formation all come from
+    # the shared kinetics.reaction_rates(), so batch, fed-batch and
+    # continuous use identical rate terms. Sugar consumption there is
+    # tied to ethanol formation through Yps (alpha = Yps/Yxs for the growth
+    # route, beta*f_P/Yps for the non-growth route), so ethanol formed per
+    # gram of sugar consumed cannot exceed Yps = 0.431 g/g. Maintenance and
+    # the non-growth route are gated on S > 0, and both production routes
+    # are throttled by the Levenspiel factor so P cannot exceed Pmax. See
+    # docs/assumptions_and_placeholders.pdf Sections 2.3-2.5.
+    r = reaction_rates(X, S, P, T, pH, p, tog)
 
-    # --- dX/dt: growth minus cell death -----------------------------
-    # Cell death is Arrhenius-scaled exactly like growth (framework
-    # doesn't give it a separate formula) -- so arrhenius_factor is
-    # reused here with kd0/Ea_death instead of mu_max/Ea_growth.
-    if tog["cell_death_on"]:
-        k_d = arrhenius_factor(T, p["kd0"], p["Ea_death"], p["T_ref"])
-    else:
-        k_d = 0.0
-
-    dXdt = growth_rate * X - k_d * X
-
-    # --- dS/dt: substrate consumed for growth, minus maintenance -----
-    # Framework Section 2.1: dS/dt = -(1/Yxs) * mu * X - ms * X
-    # Maintenance term only applies when tog["maintenance_on"] is True,
-    # AND only while there's still substrate to maintain cells with --
-    # gated by S > 0.0. Without this, solve_ivp has no reason to stop
-    # ms*X from draining S below zero once growth-driven consumption
-    # (which does correctly go to ~0, via andrews_factor(S<=0)~0) has
-    # exhausted it -- ms*X on its own has no S-dependence at all, so a
-    # CCD point with a low S0 and fast consumption (high T, high X0)
-    # can otherwise integrate S to an arbitrarily negative, unphysical
-    # value over a 48h run. See docs/assumptions_and_placeholders.pdf
-    # Section 2.5.
-    maintenance = p["ms"] * X if (tog["maintenance_on"] and S > 0.0) else 0.0
-    dSdt = -(1.0 / p["Yxs"]) * growth_rate * X - maintenance
-
-    # --- dP/dt: growth-associated + non-growth-associated ethanol ----
-    # Framework Section 2.1: dP/dt = alpha * mu * X + beta * X
-    # beta term (still producing ethanol after growth stops) only
-    # applies when tog["beta_on"] is True, AND only while S > 0.0 --
-    # same reasoning as the maintenance gate above: beta*X has no
-    # substrate dependence of its own, so without this gate it keeps
-    # manufacturing ethanol out of sugar that no longer exists once S
-    # has been driven to (or past) zero.
-    #
-    # It is ALSO gated by the same Levenspiel P-inhibition factor that
-    # already throttles the alpha*mu*X term to zero as P -> Pmax, so total
-    # ethanol production (both routes) can never exceed Pmax -- Pmax
-    # represents the ethanol concentration at which the cells' overall
-    # metabolism is fully inhibited, not just a growth-specific ceiling.
-    # f_P is recomputed here (cheap) rather than threading it out of
-    # mu(), to keep mu()'s signature unchanged. See
-    # docs/assumptions_and_placeholders.pdf Section 2.4 / 8.5.
-    f_P = levenspiel_factor(P, p["Pmax"], p["n"])
-    beta_term = p["beta"] * X * f_P if (tog["beta_on"] and S > 0.0) else 0.0
-    dPdt = p["alpha"] * growth_rate * X + beta_term
+    dXdt = r["r_X"]
+    dSdt = -r["r_S"]
+    dPdt = r["r_P"]
 
     return [dXdt, dSdt, dPdt]
 

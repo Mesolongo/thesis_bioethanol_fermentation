@@ -23,7 +23,7 @@ tank volume is fixed or growing, so kinetics.py is imported as-is.
 import numpy as np
 from scipy.integrate import solve_ivp
 
-from .kinetics import mu, arrhenius_factor, levenspiel_factor
+from .kinetics import reaction_rates
 from .params import (
     params as default_params,
     toggles as default_toggles,
@@ -81,38 +81,23 @@ def fedbatch_odes(t, y, p, tog, T, pH, F0, Sfeed):
     F = feed_rate(t, F0)
     D = F / V  # dilution rate (h^-1) -- recomputed each step from current V
 
-    growth_rate = mu(S, P, T, pH, p)
+    # Shared rate terms (see kinetics.reaction_rates and batch.py): the
+    # same growth, death, Yps-linked sugar consumption and ethanol
+    # formation as batch mode, with dilution and feed added below.
+    r = reaction_rates(X, S, P, T, pH, p, tog)
 
     # --- dX/dt: growth minus cell death minus dilution ----------------
-    if tog["cell_death_on"]:
-        k_d = arrhenius_factor(T, p["kd0"], p["Ea_death"], p["T_ref"])
-    else:
-        k_d = 0.0
+    dXdt = r["r_X"] - D * X
 
-    dXdt = growth_rate * X - k_d * X - D * X
-
-    # --- dS/dt: consumption for growth, minus maintenance, plus feed --
-    # Framework Section 2.2: dS/dt = -(1/Yxs)*mu*X - ms*X + D*(Sfeed - S)
+    # --- dS/dt: consumption plus feed ----------------------------------
     # D*(Sfeed - S) is net: sugar arriving with the feed minus the sugar
-    # already in the tank being diluted out at the same rate.
-    # maintenance is gated by S > 0.0, same reasoning as batch.py: ms*X
-    # has no substrate-dependence of its own, so without the gate it
-    # would keep draining S even after it's been driven to zero (less
-    # likely here than in batch mode, since the feed term normally
-    # keeps S well-supplied, but not guaranteed at low F0/Sfeed).
-    maintenance = p["ms"] * X if (tog["maintenance_on"] and S > 0.0) else 0.0
-    dSdt = -(1.0 / p["Yxs"]) * growth_rate * X - maintenance + D * (Sfeed - S)
+    # already in the tank being diluted at the same rate.
+    dSdt = -r["r_S"] + D * (Sfeed - S)
 
-    # --- dP/dt: growth-associated + non-growth-associated, minus dilution
+    # --- dP/dt: formation minus dilution --------------------------------
     # No ethanol enters with the feed (feed is sugar solution only), so
-    # ethanol only ever gets diluted, never topped up -- hence -D*P with
-    # no analogous "+D*(Pfeed - P)" term. beta_term gated by S > 0.0,
-    # same reasoning as batch.py, AND by the Levenspiel P-inhibition
-    # factor so it tapers to zero as P -> Pmax, same reasoning as
-    # batch.py (see that file's comment).
-    f_P = levenspiel_factor(P, p["Pmax"], p["n"])
-    beta_term = p["beta"] * X * f_P if (tog["beta_on"] and S > 0.0) else 0.0
-    dPdt = p["alpha"] * growth_rate * X + beta_term - D * P
+    # ethanol is only ever diluted, never topped up.
+    dPdt = r["r_P"] - D * P
 
     # --- dV/dt: volume grows by exactly what's fed in ------------------
     # Framework's stated simplification: no evaporation, constant density.

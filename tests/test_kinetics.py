@@ -12,7 +12,10 @@ Four groups, in order:
    dependence of their own.
 4. End-to-end invariants of an integrated run: ethanol never exceeds
    Pmax in any of the three modes, P is non-decreasing in batch, and
-   batch's reported S0-threshold finding holds.
+   batch's reported sugar-limited / plateau behaviour holds.
+5. Ethanol yield: every gram of ethanol consumes 1/Yps g of sugar, so
+   the yield on sugar consumed stays at or below Yps = 0.431 g/g (below
+   the 0.511 g/g stoichiometric maximum) in all three modes.
 """
 
 import numpy as np
@@ -234,37 +237,78 @@ def test_batch_P_monotonically_non_decreasing():
     assert np.diff(sol.y[2]).min() >= -1e-6
 
 
-def test_batch_P_tied_across_T_once_S0_is_sufficient():
+def test_batch_sugar_limited_below_the_plateau():
     """
-    At S0 = 173.5 g/L, X0 = 2.5 g/L, the simulator returns an identical
-    P_final for every T from 25 to 40 C: once substrate is sufficient,
-    the run reaches Pmax within 48h regardless of temperature. This is
-    why batch mode's result is reported as an S0 threshold rather than as
-    a (T, pH) optimum.
-    """
-    P_values = []
-    for T_C in [25, 30, 35, 40]:
-        sol = run_batch(y0=[2.5, 173.5, 0.0], t_span=(0, 48), T=T_C + 273.15, pH=4.0)
-        assert sol.success
-        P_values.append(sol.y[2, -1])
-
-    assert max(P_values) - min(P_values) < 1e-3
-    assert all(P >= params["Pmax"] - 1e-2 for P in P_values)
-
-
-def test_batch_S0_is_the_real_driver_not_X0():
-    """
-    Below the ~150 g/L threshold batch mode is substrate-limited and
-    P_final scales with S0; above it, P_final saturates at Pmax
-    regardless of X0.
+    With ethanol tied to sugar consumed, a batch run cannot make more than
+    Yps * S0 of ethanol. Below S0 ~ 185 g/L (30 C, pH 5, X0 = 2.5) the
+    sugar runs out before Pmax is approached, so the 48 h titre rises with
+    S0 and stays below Yps * S0.
     """
     T, pH = 303.15, 5.0
+    P = {}
+    for S0 in [100.0, 140.0, 180.0]:
+        sol = run_batch(y0=[2.5, S0, 0.0], t_span=(0, 48), T=T, pH=pH)
+        assert sol.success
+        P[S0] = sol.y[2, -1]
+        assert P[S0] <= params["Yps"] * S0 + 1e-6
+        assert sol.y[1, -1] < 1e-3          # sugar exhausted by 48 h
+    assert P[100.0] < P[140.0] < P[180.0] < params["Pmax"] - 3
 
-    sol_low = run_batch(y0=[2.5, 100.0, 0.0], t_span=(0, 48), T=T, pH=pH)
-    sol_mid = run_batch(y0=[2.5, 140.0, 0.0], t_span=(0, 48), T=T, pH=pH)
-    assert sol_low.y[2, -1] < params["Pmax"] - 5
-    assert sol_mid.y[2, -1] > sol_low.y[2, -1]
 
-    for X0 in [0.5, 1.5, 2.5]:
-        sol_high = run_batch(y0=[X0, 200.0, 0.0], t_span=(0, 48), T=T, pH=pH)
-        assert sol_high.y[2, -1] == pytest.approx(params["Pmax"], abs=1e-2)
+def test_batch_plateau_is_flat_across_upper_temperatures():
+    """
+    At S0 = 200 g/L the 48 h titre is pressed against Pmax, and between
+    38 and 44 C it varies by less than 0.03 g/L. This is why the batch
+    optimum is reported as a range of conditions that reach a target
+    titre, distinguished by time to target and residual sugar, not as a
+    single temperature.
+    """
+    vals = []
+    for T_C in [38, 40, 42, 44]:
+        sol = run_batch(y0=[2.5, 200.0, 0.0], t_span=(0, 48), T=T_C + 273.15, pH=5.0,
+                        t_eval=np.array([48.0]))
+        vals.append(sol.y[2, -1])
+    assert max(vals) - min(vals) < 0.03
+    assert all(params["Pmax"] - 0.1 < v <= params["Pmax"] for v in vals)
+
+
+# ---------------------------------------------------------------------------
+# 5. Ethanol yield on sugar consumed (stoichiometric consistency)
+# ---------------------------------------------------------------------------
+
+def test_alpha_is_derived_and_below_stoichiometric_limit():
+    from fermentation.kinetics import Y_PS_THEORETICAL
+    assert Y_PS_THEORETICAL == pytest.approx(0.511, abs=1e-3)
+    assert params["alpha"] == pytest.approx(params["Yps"] / params["Yxs"])
+    assert params["alpha"] * params["Yxs"] <= Y_PS_THEORETICAL
+
+
+def test_every_gram_of_ethanol_consumes_one_over_Yps_of_sugar():
+    """
+    With maintenance and death off, both production routes (growth and
+    non-growth) must convert sugar to ethanol at exactly Yps:
+    dP/dt = -Yps * dS/dt, at any state -- including after growth has
+    stopped, where the beta route previously made ethanol from nothing.
+    """
+    tog = {"maintenance_on": False, "beta_on": True, "cell_death_on": False}
+    for y in ([5.0, 100.0, 20.0], [30.0, 40.0, 60.0], [10.0, 1.0, 73.0]):
+        _, dSdt, dPdt = batch_odes(0.0, y, params, tog, conditions["T"], conditions["pH"])
+        assert dPdt == pytest.approx(-params["Yps"] * dSdt, rel=1e-9)
+
+
+@pytest.mark.parametrize("S0", [100.0, 150.0, 200.0])
+def test_batch_yield_on_sugar_consumed_at_most_Yps(S0):
+    sol = run_batch(y0=[1.0, S0, 0.0], t_span=(0, 96))
+    X, S, P = sol.y[:, -1]
+    assert P / (S0 - S) <= params["Yps"] + 1e-6
+
+
+def test_fedbatch_and_continuous_yield_at_most_Yps():
+    from fermentation.analysis import fedbatch_metrics, continuous_metrics
+    for F0, Sfeed in [(0.01, 200.0), (0.02, 400.0), (0.05, 600.0)]:
+        m = fedbatch_metrics(303.15, 5.0, F0, Sfeed)
+        assert m["yield_consumed"] <= params["Yps"] + 1e-6
+    for D, Sfeed in [(0.01, 200.0), (0.05, 400.0), (0.10, 400.0)]:
+        m = continuous_metrics(303.15, 5.0, D, Sfeed)
+        assert not m["washed_out"]
+        assert m["yield_consumed"] <= params["Yps"] + 1e-6
